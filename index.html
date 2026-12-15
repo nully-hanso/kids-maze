@@ -21,7 +21,8 @@ body {
   display: flex; flex-direction: column; height: 100vh; height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #ddd; }
+header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; padding-left: calc(10px + var(--tt-home-w, 0px)); border-bottom: 1px solid #ddd; }
+:root { --tt-home-x: 10px; --tt-home-y: 6px; } /* 틈틈의 세계 문(tt.js)을 머리줄 첫 칸에 */
 button {
   font: inherit; font-size: 18px; min-height: 48px; min-width: 48px; padding: 0 14px;
   border: 2px solid #ccc; border-radius: 12px; background: #f6f6f6; color: #222; touch-action: manipulation;
@@ -104,29 +105,26 @@ const LAT = {
   hex: { ap: R3 / 2, angles: HEX6, // flat-top, odd columns shifted down
     cell: (r, c) => { const o = c & 1; return { x: 1.5 * c, y: R3 * (r + o / 2),
       dirs: [[0, -1, 0], [1, o - 1, 1], [2, o, 1], [3, 1, 0], [4, o, -1], [5, o - 1, -1]] }; } },
-  // pad = button angles when they differ from the side directions: triangle corridors run along the walls
-  tri: { ap: 1, angles: HEX6, pad: [-60, 0, 60, 120, 180, 240], // side 2√3, height 3; ▲ when r+c even
-    cell: (r, c) => (r + c) & 1
-      ? { x: R3 * (c + 1), y: 3 * r + 1, dirs: [[0, -1, 0], [4, 0, -1], [2, 0, 1]] }
-      : { x: R3 * (c + 1), y: 3 * r + 2, dirs: [[3, 1, 0], [5, 0, -1], [1, 0, 1]] } },
+  // path maze: nodes on a triangular lattice (c = cube q, r = cube r), spacing 1; every move is exactly a button angle
+  node: { ap: 0.5, angles: [0, 60, 120, 180, 240, 300], corridor: true,
+    cell: (r, c) => ({ x: c + r / 2, y: r * R3 / 2, dirs: [[0, 0, 1], [1, 1, 0], [2, 1, -1], [3, 0, -1], [4, -1, 0], [5, -1, 1]] }) },
 };
-// triangle-lattice line coordinates around the vertex (√3, 0): integer values are lattice lines, A+B+C = 0
-const abc = q => { const a = (q.x - R3) / (2 * R3), b = q.y / 6; return [a + b, b - a, -q.y / 3]; };
 // cell type + frame. sizes[level-1] = frame size n, calibrated so the median fork count ≈ 3×level
-// with cells ≥ 22px on a portrait iPad (0 = can't reach it, skip at that level). Remove an entry to drop a type.
+// with cells ≥ 22px (path types: node spacing ≥ 30px) on a portrait iPad (0 = can't reach it, skip at that level).
+// Remove an entry to drop a type. Path frames use cube coords q = c, r = r, s = −q−r.
 const TYPES = {
   square:  { lat: 'square', sizes: [6, 9, 12, 14, 15, 18, 19, 21, 25, 26],
     inside: (q, n) => q.r >= 0 && q.r < n && q.c >= 0 && q.c < n },
   honey:   { lat: 'hex', sizes: [3, 4, 6, 7, 9, 11, 12, 13, 13, 13],
     inside: (q, n) => { const z = q.r - (q.c - (q.c & 1)) / 2; return Math.max(Math.abs(q.c), Math.abs(z), Math.abs(q.c + z)) <= n; } },
-  tri:     { lat: 'tri', sizes: [4, 8, 10, 12, 14, 17, 18, 19, 21, 22],
-    inside: (q, n) => { const [A, B, C] = abc(q); return A > -n && B > 0 && C > 0; } },
-  hexa:    { lat: 'tri', sizes: [2, 4, 5, 6, 7, 8, 8, 9, 10, 10],
-    inside: (q, n) => abc(q).every(v => Math.abs(v) < n) },
-  star:    { lat: 'tri', sizes: [1, 2, 3, 4, 4, 5, 5, 5, 0, 0],
-    inside: (q, n) => { const v = abc(q); return v.every(t => t > -n) || v.every(t => t < n); } },
-  rhombus: { lat: 'tri', sizes: [3, 5, 7, 8, 9, 10, 11, 11, 0, 0],
-    inside: (q, n) => { const [A, B] = abc(q); return A > 0 && A < n && B > 0 && B < n; } },
+  tri:     { lat: 'node', sizes: [2, 4, 4, 6, 7, 7, 7, 0, 0, 0],
+    inside: (q, n) => Math.max(q.c, q.r, -q.c - q.r) <= n },
+  hexa:    { lat: 'node', sizes: [2, 5, 7, 8, 9, 10, 11, 11, 0, 0],
+    inside: (q, n) => Math.max(Math.abs(q.c), Math.abs(q.r), Math.abs(q.c + q.r)) <= n },
+  star:    { lat: 'node', sizes: [1, 3, 4, 5, 5, 0, 0, 0, 0, 0],
+    inside: (q, n) => Math.max(q.c, q.r, -q.c - q.r) <= n || Math.min(q.c, q.r, -q.c - q.r) >= -n },
+  rhombus: { lat: 'node', sizes: [4, 7, 8, 10, 11, 0, 0, 0, 0, 0],
+    inside: (q, n) => q.c >= 0 && q.c <= n && q.c + q.r >= 0 && q.c + q.r <= n },
 };
 
 const GRIDS = new Map();
@@ -159,7 +157,7 @@ function buildGrid(type, n) {
   }
   const dy = cells[g].y - cells[s].y;
   if (dy < -1e-9 || (dy < 1e-9 && cells[g].x < cells[s].x)) [s, g] = [g, s];
-  const grid = { type, ap: L.ap, angles: L.angles, pad: L.pad || L.angles, cells, start: s, goal: g };
+  const grid = { type, ap: L.ap, angles: L.angles, corridor: !!L.corridor, cells, start: s, goal: g };
   GRIDS.set(type + n, grid);
   return grid;
 }
@@ -232,25 +230,34 @@ function start(lv, sd) {
 
 function render() {
   const { cells, ap, angles, links } = M, u = ap, k = cells[0].dirs.length, cr = ap / Math.cos(Math.PI / k);
-  let d = '';
-  cells.forEach((c, i) => c.dirs.forEach(([dir]) => {
+  let d = '', under = '';
+  if (M.corridor) {
+    // wall = frame polygon through the corner nodes (lattice degree not 4 or 6), grown by a 0.5 margin via its stroke
+    const cn = cells.filter(c => c.nbrs.length !== 4 && c.nbrs.length !== 6);
+    const mx = cn.reduce((a, c) => a + c.x, 0) / cn.length, my = cn.reduce((a, c) => a + c.y, 0) / cn.length;
+    const poly = cn.map(c => [Math.atan2(c.y - my, c.x - mx), c]).sort((a, b) => a[0] - b[0])
+      .map(([, c]) => c.x.toFixed(3) + ',' + c.y.toFixed(3)).join(' ');
+    let corr = '';
+    links.forEach((l, i) => l.forEach(j => { if (j > i) corr += `M${pts([i])}L${pts([j])}`; }));
+    under = `<polygon points="${poly}" fill="#5b6b8c" stroke="#5b6b8c" stroke-width="1" stroke-linejoin="miter"/>
+    <path d="${corr}" fill="none" stroke="#fff" stroke-width=".55" stroke-linecap="round" stroke-linejoin="round"/>`;
+  } else cells.forEach((c, i) => c.dirs.forEach(([dir]) => {
     const nb = c.nbrs.find(n => n.dir === dir);
     if (nb && (links[i].has(nb.cell) || nb.cell < i)) return; // open, or drawn by the other cell
     const a1 = (angles[dir] - 180 / k) * RAD, a2 = (angles[dir] + 180 / k) * RAD;
     d += `M${(c.x + cr * Math.cos(a1)).toFixed(3)} ${(c.y + cr * Math.sin(a1)).toFixed(3)}` +
          `L${(c.x + cr * Math.cos(a2)).toFixed(3)} ${(c.y + cr * Math.sin(a2)).toFixed(3)}`;
   }));
-  const xs = cells.map(c => c.x), ys = cells.map(c => c.y), m = cr + 0.2;
+  const xs = cells.map(c => c.x), ys = cells.map(c => c.y), m = M.corridor ? 1.05 : cr + 0.2; // 60° wall tips reach 1.0
   const x0 = Math.min(...xs) - m, y0 = Math.min(...ys) - m;
   svg.setAttribute('viewBox', `${x0} ${y0} ${Math.max(...xs) + m - x0} ${Math.max(...ys) + m - y0}`);
   const s = cells[M.start], g = cells[M.goal];
-  M.mu = k === 3 ? 1.5 * u : u; // triangle cells have a tiny inscribed circle; markers may overlap walls a bit
   const star = [...Array(10)].map((_, i) => {
-    const r = (i % 2 ? 0.25 : 0.62) * M.mu, a = (-90 + i * 36) * RAD;
+    const r = (i % 2 ? 0.25 : 0.62) * u, a = (-90 + i * 36) * RAD;
     return (g.x + r * Math.cos(a)).toFixed(3) + ',' + (g.y + r * Math.sin(a)).toFixed(3);
   }).join(' ');
-  svg.innerHTML = `
-    <circle cx="${s.x}" cy="${s.y}" r="${0.5 * M.mu}" fill="#2bb24c"/>
+  svg.innerHTML = `${under}
+    <circle cx="${s.x}" cy="${s.y}" r="${0.5 * u}" fill="#2bb24c"/>
     <polygon points="${star}" fill="#e53935"/>
     <polyline id="solpath" points="${pts(M.path)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
       stroke-dasharray="${0.3 * u} ${0.25 * u}" stroke-linecap="round" stroke-linejoin="round"/>
@@ -261,7 +268,7 @@ function render() {
 }
 
 function draw() {
-  const c = M.cells[cur()], u = M.mu, f = facing * RAD;
+  const c = M.cells[cur()], u = M.ap, f = facing * RAD;
   $('trail').setAttribute('points', pts(trail));
   $('player').setAttribute('points', [[0, 0.62], [140, 0.5], [-140, 0.5]].map(([da, r]) =>
     (c.x + r * u * Math.cos(f + da * RAD)).toFixed(3) + ',' + (c.y + r * u * Math.sin(f + da * RAD)).toFixed(3)).join(' '));
@@ -276,7 +283,7 @@ function draw() {
 function buildPad() {
   const pad = $('pad');
   pad.innerHTML = '';
-  M.pad.forEach((a, dir) => {
+  M.angles.forEach((a, dir) => {
     const b = document.createElement('button');
     b.style.left = 125 + 87 * Math.cos(a * RAD) - 38 + 'px';
     b.style.top = 125 + 87 * Math.sin(a * RAD) - 38 + 'px';
@@ -287,10 +294,9 @@ function buildPad() {
   });
 }
 
-// neighbor cell through an open side within 45° of this button's angle, or -1
-// (square/hex: the side itself; triangle: the one side 30° off, since sides are 120° apart)
+// neighbor cell through the open side in this button's direction, or -1
 function target(btn) {
-  const nb = M.cells[cur()].nbrs.find(n => Math.abs(((M.angles[n.dir] - M.pad[btn]) % 360 + 540) % 360 - 180) < 45);
+  const nb = M.cells[cur()].nbrs.find(n => n.dir === btn);
   return nb && M.links[cur()].has(nb.cell) ? nb.cell : -1;
 }
 
