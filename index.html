@@ -7,15 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="꼬마 미로">
 <title>꼬마 미로</title>
-<!-- 손글씨 로딩 화면 '선택해 미로'(세션마다 한 번). 글씨 그리기 전에 깜빡이지 않게 같은 색 가림막부터, 4초 안전망. -->
-<style>html.ts-cover::after{content:"";position:fixed;inset:0;z-index:2147483600;background:#FAF7F0}</style>
-<script>
-(function(){
-  try{ if(sessionStorage.getItem("tsSeen-maze")) return; }catch(e){ return; }
-  var r=document.documentElement; r.classList.add("ts-cover"); window.TS_OPEN=1;
-  setTimeout(function(){ r.classList.remove("ts-cover"); },4000);
-})();
-</script>
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -384,20 +376,6 @@ $('sheet').onclick = e => { if (e.target.id === 'sheet') $('sheet').hidden = tru
 const h = /^#(\d{1,2})-(\d{1,9})$/.exec(location.hash);
 if (h && +h[1] >= 1 && +h[1] <= 10) start(+h[1], +h[2]);
 else randomStart();
-</script>
-<script src="titles.js"></script>
-<script src="title-splash.js"></script>
-<script>
-// 손글씨 로딩 화면(kids-hub/splash-preview.html과 같은 설정)
-(function () {
-  if (!window.TS_OPEN) return;
-  try { sessionStorage.setItem("tsSeen-maze", "1"); } catch (e) {}
-  if (window.TitleSplash) TitleSplash.show({ title: "maze", bg: "#FAF7F0", ink: "#1F2430",
-    art: '<svg viewBox="0 0 120 80" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;opacity:.12">' +
-      '<path d="M4 4h112v72H4zM4 20h28M44 4v32M60 20h40M20 20v40M32 36h56M88 36v28M36 52h40M100 52v24M60 64h28M4 64h16" ' +
-      'fill="none" stroke="#1F2430" stroke-width="2" stroke-linecap="round"/></svg>' });
-  document.documentElement.classList.remove("ts-cover");
-})();
 </script>
 <script src="backup.js" data-app="maze" defer></script>
 </body>
