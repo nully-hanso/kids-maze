@@ -65,19 +65,34 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
   main { flex-direction: row; }
   #box { width: auto; height: 100%; }
 }
+/* 고르기 화면: 미로 세 장 (쉬워요 · 딱 맞아요 · 어려워요) */
+#cards { flex: 1; min-height: 0; display: flex; gap: var(--tt-s3); padding: var(--tt-s3); }
+body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print, #seed) { display: none !important; }
+#cards button { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--tt-s2);
+  padding: var(--tt-s3); border: 0; border-radius: var(--tt-r-board); background: var(--tt-well); color: var(--tt-ink);
+  font: inherit; font-size: var(--tt-t4); transition: transform var(--tt-press) var(--tt-ease); }
+#cards button:active { transform: scale(.96); }
+#cards button:nth-child(2) { box-shadow: inset 0 0 0 4px var(--tt-ink); }
+#cards svg { flex: 1; min-height: 0; width: 100%; }
+@media (max-width: 600px) {
+  #cards { flex-direction: column; }
+  #cards button { flex-direction: row; font-size: var(--tt-t3); }
+  #cards span { width: 4.5em; }
+}
 #win {
   position: fixed; inset: 0; background: color-mix(in srgb, var(--tt-bg) 94%, transparent);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--tt-s4);
 }
 #win .star { width: 120px; height: 120px; color: #E0AE1F; } /* 비옷 노랑을 바탕 위에서 보이게 한 톤 진하게 */
 #win h1 { font-weight: 400; font-size: var(--tt-t5); }
-#win div { display: flex; gap: var(--tt-s3); flex-wrap: wrap; justify-content: center; }
+#win:not([hidden]) .star { animation: pop .6s var(--tt-ease); }
+@keyframes pop { from { transform: scale(.2) rotate(-90deg); } }
 #sheet { position: fixed; inset: 0; background: rgba(31,46,34,.4); display: flex; align-items: center; justify-content: center; }
 #sheet-box { background: var(--tt-bg); border-radius: var(--tt-r-board); padding: var(--tt-s4); width: min(420px, 90vw); display: flex; flex-direction: column; gap: var(--tt-s2); }
 #sheet-box .tt-btn { justify-content: flex-start; height: var(--tt-tap); font-size: var(--tt-t2); padding: 0 22px 2px; }
 #sheet-box hr { border: 0; border-top: 2px solid var(--tt-track); }
 @media print {
-  header, #pad, #win, #sheet, #trail, #player { display: none !important; }
+  header, #pad, #win, #sheet, #trail, #player, #cards { display: none !important; }
   html, body { height: auto; overflow: visible; padding: 0; }
   #box { width: 100%; padding: 0; }
   #box svg { width: 100%; height: auto; }
@@ -89,7 +104,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
 <header>
   <button id="who" class="tt-btn tt-bare" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-person"/></svg><span id="whoName"></span></button>
   <div class="group"><button id="minus" class="tt-btn tt-bare tt-round" type="button" aria-label="단계 내리기"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-minus"/></svg></button><span id="lvl"></span><button id="plus" class="tt-btn tt-bare tt-round" type="button" aria-label="단계 올리기"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-plus"/></svg></button></div>
-  <button id="new" class="tt-btn tt-go ic" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-random"/></svg><span class="t">새 미로</span></button>
+  <button id="new" class="tt-btn tt-go ic" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-back"/></svg><span class="t">다른 미로</span></button>
   <button id="reset" class="tt-btn tt-bare ic" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-restart"/></svg><span class="t">처음부터</span></button>
   <button id="sol" class="tt-btn tt-bare ic" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-hint"/></svg><span class="t">정답 보기</span></button>
   <button id="print" class="tt-btn tt-bare tt-round" type="button" aria-label="인쇄"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-print"/></svg></button>
@@ -99,15 +114,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
   <div id="box"><svg id="maze" preserveAspectRatio="xMidYMid meet"></svg></div>
   <div id="pad"></div>
 </main>
+<div id="cards"></div>
 <div id="sheet" hidden><div id="sheet-box"></div></div>
 <div id="win" hidden>
   <svg class="star" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-star"/></svg>
   <h1>도착!</h1>
-  <div>
-    <button class="tt-btn" type="button" data-d="1">쉬웠어</button>
-    <button class="tt-btn tt-go" type="button" data-d="0">딱 좋아</button>
-    <button class="tt-btn" type="button" data-d="-1">어려웠어</button>
-  </div>
 </div>
 <script>
 // --- maze core (pure, no DOM; tested under node) ---
@@ -208,12 +219,16 @@ function bfsPrev(links, from) {
   return prev;
 }
 
+// type picked once per maze so every shape comes up equally often; each type's sizes are calibrated alone
+function pickType(level, rnd) {
+  const types = Object.keys(TYPES).filter(t => TYPES[t].sizes[level - 1]);
+  return types[Math.floor(rnd() * types.length)];
+}
+
 // difficulty = forks (cells with 3+ openings) on the solution path; target 3 per level
 function makeMaze(level, seed) {
   const target = 3 * level, p = 0.9 - 0.05 * level, rnd = mulberry32(seed);
-  const types = Object.keys(TYPES).filter(t => TYPES[t].sizes[level - 1]);
-  // type picked once per maze so every shape comes up equally often; each type's sizes are calibrated alone
-  const type = types[Math.floor(rnd() * types.length)];
+  const type = pickType(level, rnd);
   let best = null;
   for (let i = 0; i < 30; i++) {
     const grid = buildGrid(type, TYPES[type].sizes[level - 1]);
@@ -230,7 +245,7 @@ function makeMaze(level, seed) {
 // --- end core ---
 
 const $ = id => document.getElementById(id), svg = $('maze'), RAD = Math.PI / 180;
-let level, seed, M, trail, from, facing, showSol = false, won = false, holdT = 0;
+let level, seed, M, cards = [], pick = -1, trail, from, facing, showSol = false, won = false, holdT = 0;
 const clamp = v => Math.min(10, Math.max(1, v));
 // people: {current: id, people: [{id, name, level}]}; nothing else is saved
 let P = null;
@@ -242,27 +257,29 @@ const save = () => localStorage.setItem('maze-people', JSON.stringify(P));
 save();
 const randomSeed = () => 100000 + Math.floor(Math.random() * 900000);
 const cur = () => trail[trail.length - 1];
-const pts = idx => idx.map(i => M.cells[i].x.toFixed(3) + ',' + M.cells[i].y.toFixed(3)).join(' ');
+const pts = (idx, cells = M.cells) => idx.map(i => cells[i].x.toFixed(3) + ',' + cells[i].y.toFixed(3)).join(' ');
 
-function start(lv, sd) {
+function start(lv, sd, m) {
   level = clamp(lv); seed = sd;
   history.replaceState(null, '', `#${level}-${seed}`);
-  M = makeMaze(level, seed);
+  M = m || makeMaze(level, seed);
+  document.body.classList.remove('pick');
   trail = [M.start]; from = -1; facing = 0; won = false; $('win').hidden = true;
   render(); buildPad(); draw();
 }
 
-function render() {
-  const { cells, ap, angles, links } = M, u = ap, k = cells[0].dirs.length, cr = ap / Math.cos(Math.PI / k);
+// still = card preview: walls, start and goal only
+function render(mz = M, el = svg, still) {
+  const { cells, ap, angles, links } = mz, u = ap, k = cells[0].dirs.length, cr = ap / Math.cos(Math.PI / k);
   let d = '', under = '';
-  if (M.corridor) {
+  if (mz.corridor) {
     // wall = frame polygon through the corner nodes (lattice degree not 4 or 6), grown by a 0.5 margin via its stroke
     const cn = cells.filter(c => c.nbrs.length !== 4 && c.nbrs.length !== 6);
     const mx = cn.reduce((a, c) => a + c.x, 0) / cn.length, my = cn.reduce((a, c) => a + c.y, 0) / cn.length;
     const poly = cn.map(c => [Math.atan2(c.y - my, c.x - mx), c]).sort((a, b) => a[0] - b[0])
       .map(([, c]) => c.x.toFixed(3) + ',' + c.y.toFixed(3)).join(' ');
     let corr = '';
-    links.forEach((l, i) => l.forEach(j => { if (j > i) corr += `M${pts([i])}L${pts([j])}`; }));
+    links.forEach((l, i) => l.forEach(j => { if (j > i) corr += `M${pts([i], cells)}L${pts([j], cells)}`; }));
     under = `<polygon points="${poly}" fill="#5b6b8c" stroke="#5b6b8c" stroke-width="1" stroke-linejoin="miter"/>
     <path d="${corr}" fill="none" stroke="#fff" stroke-width=".55" stroke-linecap="round" stroke-linejoin="round"/>`;
   } else cells.forEach((c, i) => c.dirs.forEach(([dir]) => {
@@ -272,22 +289,23 @@ function render() {
     d += `M${(c.x + cr * Math.cos(a1)).toFixed(3)} ${(c.y + cr * Math.sin(a1)).toFixed(3)}` +
          `L${(c.x + cr * Math.cos(a2)).toFixed(3)} ${(c.y + cr * Math.sin(a2)).toFixed(3)}`;
   }));
-  const xs = cells.map(c => c.x), ys = cells.map(c => c.y), m = M.corridor ? 1.05 : cr + 0.2; // 60° wall tips reach 1.0
+  const xs = cells.map(c => c.x), ys = cells.map(c => c.y), m = mz.corridor ? 1.05 : cr + 0.2; // 60° wall tips reach 1.0
   const x0 = Math.min(...xs) - m, y0 = Math.min(...ys) - m;
-  svg.setAttribute('viewBox', `${x0} ${y0} ${Math.max(...xs) + m - x0} ${Math.max(...ys) + m - y0}`);
-  const s = cells[M.start], g = cells[M.goal];
+  el.setAttribute('viewBox', `${x0} ${y0} ${Math.max(...xs) + m - x0} ${Math.max(...ys) + m - y0}`);
+  const s = cells[mz.start], g = cells[mz.goal];
   const star = [...Array(10)].map((_, i) => {
     const r = (i % 2 ? 0.25 : 0.62) * u, a = (-90 + i * 36) * RAD;
     return (g.x + r * Math.cos(a)).toFixed(3) + ',' + (g.y + r * Math.sin(a)).toFixed(3);
   }).join(' ');
-  svg.innerHTML = `${under}
-    <circle cx="${s.x}" cy="${s.y}" r="${0.5 * u}" fill="#2bb24c"/>
-    <polygon points="${star}" fill="#e53935"/>
-    <polyline id="solpath" points="${pts(M.path)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
+  const wall = `<path d="${d}" fill="none" stroke="#222" stroke-width="${0.14 * u}" stroke-linecap="round"/>`;
+  const marks = `<circle cx="${s.x}" cy="${s.y}" r="${0.5 * u}" fill="#2bb24c"/><polygon points="${star}" fill="#e53935"/>`;
+  if (still) { el.innerHTML = under + marks + wall; return; }
+  el.innerHTML = `${under}${marks}
+    <polyline id="solpath" points="${pts(mz.path, cells)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
       stroke-dasharray="${0.3 * u} ${0.25 * u}" stroke-linecap="round" stroke-linejoin="round"/>
     <polyline id="trail" fill="none" stroke="#3b82f6" stroke-opacity=".55" stroke-width="${0.45 * u}"
       stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="${d}" fill="none" stroke="#222" stroke-width="${0.14 * u}" stroke-linecap="round"/>
+    ${wall}
     <polygon id="player" fill="#1d4ed8"/>`;
 }
 
@@ -300,7 +318,7 @@ function draw() {
   $('sol').classList.toggle('on', showSol);
   [...$('pad').children].forEach((b, dir) => b.classList.toggle('off', target(dir) < 0));
   $('whoName').textContent = me().name;
-  $('lvl').textContent = '단계 ' + level;
+  $('lvl').textContent = '단계 ' + me().level;
   $('seed').textContent = '미로 #' + seed;
 }
 
@@ -330,7 +348,7 @@ function go(j) {
   from = cur();
   if (trail.length > 1 && trail[trail.length - 2] === j) trail.pop(); else trail.push(j);
   draw();
-  if (j === M.goal) { won = true; release(); setTimeout(() => { $('win').hidden = false; }, 250); }
+  if (j === M.goal) { won = true; release(); setTimeout(() => { $('win').hidden = false; }, 250); setTimeout(solved, 2000); }
 }
 
 // tap = one step; hold = keep following the corridor until a fork, dead end, goal or release
@@ -351,24 +369,52 @@ function release() { clearTimeout(holdT); }
 
 document.addEventListener('keydown', e => {
   const dir = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 }[e.key];
-  if (M.type !== 'square' || dir === undefined) return;
+  if (document.body.classList.contains('pick') || M.type !== 'square' || dir === undefined) return;
   e.preventDefault();
   const j = target(dir);
   if (!won && j >= 0) go(j);
 });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
-const randomStart = () => start(me().level, randomSeed());
-const setLevel = lv => { me().level = clamp(lv); save(); randomStart(); };
-$('minus').onclick = () => level > 1 && setLevel(level - 1);
-$('plus').onclick = () => level < 10 && setLevel(level + 1);
-$('new').onclick = () => start(level, randomSeed());
+// three cards: easy / just right / hard; kept until a maze is solved
+const LABELS = ['쉬워요', '딱 맞아요', '어려워요'];
+function newCards() {
+  const lv = me().level, used = [];
+  cards = [lv - 1, lv, lv + 1].map(l => {
+    l = clamp(l);
+    let sd = randomSeed();
+    for (let k = 0; k < 5 && used.includes(pickType(l, mulberry32(sd))); k++) sd = randomSeed(); // different shapes if possible
+    used.push(pickType(l, mulberry32(sd)));
+    return { level: l, seed: sd, m: null };
+  });
+}
+function showCards() {
+  release(); won = false; $('win').hidden = true;
+  history.replaceState(null, '', location.pathname + location.search);
+  const box = $('cards');
+  if (!box.children.length) cards.forEach((c, i) => {
+    c.m = c.m || makeMaze(c.level, c.seed);
+    const b = document.createElement('button');
+    b.type = 'button'; b.innerHTML = `<svg preserveAspectRatio="xMidYMid meet"></svg><span>${LABELS[i]}</span>`;
+    render(c.m, b.firstChild, true);
+    b.onclick = () => { pick = i; start(c.level, c.seed, c.m); };
+    box.append(b);
+  });
+  document.body.classList.add('pick');
+  $('whoName').textContent = me().name; $('lvl').textContent = '단계 ' + me().level;
+}
+const fresh = () => { newCards(); $('cards').innerHTML = ''; showCards(); };
+function solved() {
+  if (pick === 2) { me().level = clamp(me().level + 1); save(); } // solved the hard one → level up
+  pick = -1; fresh();
+}
+const setLevel = lv => { me().level = clamp(lv); save(); fresh(); };
+$('minus').onclick = () => setLevel(me().level - 1);
+$('plus').onclick = () => setLevel(me().level + 1);
+$('new').onclick = showCards;
 $('reset').onclick = () => { trail = [M.start]; from = -1; facing = 0; won = false; $('win').hidden = true; draw(); };
 $('sol').onclick = () => { showSol = !showSol; draw(); };
 $('print').onclick = () => window.print();
-document.querySelectorAll('#win button').forEach(b => {
-  b.onclick = () => setLevel(level + +b.dataset.d);
-});
 
 // people sheet
 const askName = old => (prompt('이름', old) || '').trim().slice(0, 12);
@@ -381,23 +427,23 @@ function openSheet() {
   box.innerHTML = '';
   const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   P.people.forEach(p => add(`<svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-person"/></svg>${esc(p.name)} · 단계 ${p.level}`, () => {
-    P.current = p.id; save(); $('sheet').hidden = true; randomStart();
+    P.current = p.id; save(); $('sheet').hidden = true; fresh();
   }, p.id === me().id ? 'on' : ''));
   add('<svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-plus"/></svg>사람 추가', () => {
     const name = askName('');
     if (!name) return;
     const p = { id: Date.now(), name, level: 3 };
-    P.people.push(p); P.current = p.id; save(); $('sheet').hidden = true; randomStart();
+    P.people.push(p); P.current = p.id; save(); $('sheet').hidden = true; fresh();
   });
   box.append(document.createElement('hr'));
   add(`이름 바꾸기 (${esc(me().name)})`, () => {
     const name = askName(me().name);
-    if (name) { me().name = name; save(); openSheet(); draw(); }
+    if (name) { me().name = name; save(); openSheet(); $('whoName').textContent = name; }
   });
   if (P.people.length > 1) add(`지우기 (${esc(me().name)})`, () => {
     if (!confirm(`${me().name} 지울까요?`)) return;
     P.people = P.people.filter(p => p.id !== me().id); P.current = P.people[0].id;
-    save(); $('sheet').hidden = true; randomStart();
+    save(); $('sheet').hidden = true; fresh();
   });
   add('<svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-close"/></svg>닫기', () => { $('sheet').hidden = true; });
   $('sheet').hidden = false;
@@ -406,8 +452,9 @@ $('who').onclick = openSheet;
 $('sheet').onclick = e => { if (e.target.id === 'sheet') $('sheet').hidden = true; };
 
 const h = /^#(\d{1,2})-(\d{1,9})$/.exec(location.hash);
-if (h && +h[1] >= 1 && +h[1] <= 10) start(+h[1], +h[2]);
-else randomStart();
+newCards();
+if (h && +h[1] >= 1 && +h[1] <= 10) start(+h[1], +h[2]); // cards wait for 다른 미로
+else showCards();
 </script>
 <script src="backup.js" data-app="maze" defer></script>
 </body>
