@@ -102,7 +102,8 @@ const LAT = {
   hex: { ap: R3 / 2, angles: HEX6, // flat-top, odd columns shifted down
     cell: (r, c) => { const o = c & 1; return { x: 1.5 * c, y: R3 * (r + o / 2),
       dirs: [[0, -1, 0], [1, o - 1, 1], [2, o, 1], [3, 1, 0], [4, o, -1], [5, o - 1, -1]] }; } },
-  tri: { ap: 1, angles: HEX6, // side 2√3, height 3; ▲ when r+c even
+  // pad = button angles when they differ from the side directions: triangle corridors run along the walls
+  tri: { ap: 1, angles: HEX6, pad: [-60, 0, 60, 120, 180, 240], // side 2√3, height 3; ▲ when r+c even
     cell: (r, c) => (r + c) & 1
       ? { x: R3 * (c + 1), y: 3 * r + 1, dirs: [[0, -1, 0], [4, 0, -1], [2, 0, 1]] }
       : { x: R3 * (c + 1), y: 3 * r + 2, dirs: [[3, 1, 0], [5, 0, -1], [1, 0, 1]] } },
@@ -156,7 +157,7 @@ function buildGrid(type, n) {
   }
   const dy = cells[g].y - cells[s].y;
   if (dy < -1e-9 || (dy < 1e-9 && cells[g].x < cells[s].x)) [s, g] = [g, s];
-  const grid = { type, ap: L.ap, angles: L.angles, cells, start: s, goal: g };
+  const grid = { type, ap: L.ap, angles: L.angles, pad: L.pad || L.angles, cells, start: s, goal: g };
   GRIDS.set(type + n, grid);
   return grid;
 }
@@ -273,7 +274,7 @@ function draw() {
 function buildPad() {
   const pad = $('pad');
   pad.innerHTML = '';
-  M.angles.forEach((a, dir) => {
+  M.pad.forEach((a, dir) => {
     const b = document.createElement('button');
     b.style.left = 125 + 87 * Math.cos(a * RAD) - 38 + 'px';
     b.style.top = 125 + 87 * Math.sin(a * RAD) - 38 + 'px';
@@ -284,9 +285,10 @@ function buildPad() {
   });
 }
 
-// neighbor cell through an open side in this direction, or -1
-function target(dir) {
-  const nb = M.cells[cur()].nbrs.find(n => n.dir === dir);
+// neighbor cell through an open side within 45° of this button's angle, or -1
+// (square/hex: the side itself; triangle: the one side 30° off, since sides are 120° apart)
+function target(btn) {
+  const nb = M.cells[cur()].nbrs.find(n => Math.abs(((M.angles[n.dir] - M.pad[btn]) % 360 + 540) % 360 - 180) < 45);
   return nb && M.links[cur()].has(nb.cell) ? nb.cell : -1;
 }
 
