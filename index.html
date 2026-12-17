@@ -86,7 +86,7 @@ body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print, #seed) {
 #win:not([hidden]) .star { animation: pop .6s var(--tt-ease); }
 @keyframes pop { from { transform: scale(.2) rotate(-90deg); } }
 @media print {
-  header, #pad, #win, #trail, #player, #cards { display: none !important; }
+  header, #pad, #win, #trail, #back, #player, #cards { display: none !important; }
   html, body { height: auto; overflow: visible; padding: 0; }
   #box { width: 100%; padding: 0; }
   #box svg { width: 100%; height: auto; }
@@ -237,7 +237,7 @@ function makeMaze(level, seed) {
 // --- end core ---
 
 const $ = id => document.getElementById(id), svg = $('maze'), RAD = Math.PI / 180;
-let level, seed, M, cards = [], pick = -1, trail, from, facing, showSol = false, won = false, holdT = 0;
+let level, seed, M, cards = [], pick = -1, trail, back = [], from, facing, showSol = false, won = false, holdT = 0;
 const clamp = v => Math.min(10, Math.max(1, v));
 // people: {current: id, people: [{id, name, level}]}; nothing else is saved. 사람 고르기는 틈틈의 세계(tt.js)가 해요
 let P = null;
@@ -256,7 +256,7 @@ function start(lv, sd, m) {
   history.replaceState(null, '', `#${level}-${seed}`);
   M = m || makeMaze(level, seed);
   document.body.classList.remove('pick');
-  trail = [M.start]; from = -1; facing = 0; won = false; $('win').hidden = true;
+  trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true;
   render(); buildPad(); draw();
 }
 
@@ -295,6 +295,7 @@ function render(mz = M, el = svg, still) {
   el.innerHTML = `${under}${marks}
     <polyline id="solpath" points="${pts(mz.path, cells)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
       stroke-dasharray="${0.3 * u} ${0.25 * u}" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="back" fill="none" stroke="#8a8a8a" stroke-opacity=".8" stroke-width="${0.35 * u}" stroke-linecap="round"/>
     <polyline id="trail" fill="none" stroke="#3b82f6" stroke-opacity=".55" stroke-width="${0.45 * u}"
       stroke-linecap="round" stroke-linejoin="round"/>
     ${wall}
@@ -304,6 +305,7 @@ function render(mz = M, el = svg, still) {
 function draw() {
   const c = M.cells[cur()], u = M.ap, f = facing * RAD;
   $('trail').setAttribute('points', pts(trail));
+  $('back').setAttribute('d', back.map(e => 'M' + pts(e).replace(' ', 'L')).join(''));
   $('player').setAttribute('points', [[0, 0.62], [140, 0.5], [-140, 0.5]].map(([da, r]) =>
     (c.x + r * u * Math.cos(f + da * RAD)).toFixed(3) + ',' + (c.y + r * u * Math.sin(f + da * RAD)).toFixed(3)).join(' '));
   $('solpath').style.display = showSol ? '' : 'none';
@@ -337,7 +339,8 @@ function go(j) {
   const c = M.cells[cur()], t = M.cells[j];
   facing = Math.atan2(t.y - c.y, t.x - c.x) / RAD;
   from = cur();
-  if (trail.length > 1 && trail[trail.length - 2] === j) trail.pop(); else trail.push(j);
+  // backing out leaves the step in gray (a path already tried); the live path stays blue on top
+  if (trail.length > 1 && trail[trail.length - 2] === j) back.push([trail.pop(), j]); else trail.push(j);
   draw();
   if (j === M.goal) { won = true; release(); setTimeout(() => { $('win').hidden = false; }, 250); setTimeout(solved, 2000); }
 }
@@ -403,7 +406,7 @@ const setLevel = lv => { me().level = clamp(lv); save(); fresh(); };
 $('minus').onclick = () => setLevel(me().level - 1);
 $('plus').onclick = () => setLevel(me().level + 1);
 $('new').onclick = showCards;
-$('reset').onclick = () => { trail = [M.start]; from = -1; facing = 0; won = false; $('win').hidden = true; draw(); };
+$('reset').onclick = () => { trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true; draw(); };
 $('sol').onclick = () => { showSol = !showSol; draw(); };
 $('print').onclick = () => window.print();
 
