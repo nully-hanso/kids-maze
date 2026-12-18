@@ -66,17 +66,36 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
 /* 고르기 화면: 미로 세 장 (쉬워요 · 딱 맞아요 · 어려워요) */
 #cards { flex: 1; min-height: 0; display: flex; gap: var(--tt-s3); padding: var(--tt-s3); }
 body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print, #seed) { display: none !important; }
-#cards button { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--tt-s2);
+body:not(.pick) #art, body:not(.gallery) #gallery, body.gallery #cards { display: none !important; }
+:is(#cards, #gallery) button { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--tt-s2);
   padding: var(--tt-s3); border: 0; border-radius: var(--tt-r-board); background: var(--tt-well); color: var(--tt-ink);
   font: inherit; font-size: var(--tt-t4); transition: transform var(--tt-press) var(--tt-ease); }
-#cards button:active { transform: scale(.96); }
+:is(#cards, #gallery) button:active { transform: scale(.96); }
 #cards button:nth-child(2) { box-shadow: inset 0 0 0 4px var(--tt-ink); }
-#cards svg { flex: 1; min-height: 0; width: 100%; }
+:is(#cards, #gallery) button > svg { flex: 1; min-height: 0; width: 100%; }
 @media (max-width: 600px) {
-  #cards { flex-direction: column; }
-  #cards button { flex-direction: row; font-size: var(--tt-t3); }
+  #cards, #gallery { flex-direction: column; }
+  :is(#cards, #gallery) button { flex-direction: row; font-size: var(--tt-t3); }
   #cards span { width: 4.5em; }
+  #gallery .nm { display: none; }
 }
+/* 그림 미로: 그림이 판이 되고, 풀 때마다 그림 한 조각(4분의 1)이 안개를 벗어요. 글이나 문제는 없어요 */
+#gallery { flex: 1; min-height: 0; display: flex; gap: var(--tt-s3); padding: var(--tt-s3); }
+#gallery button { border-radius: var(--tt-r-board); overflow: hidden; }
+#gallery button > svg { border-radius: var(--tt-r-cell); }
+#gallery .nm { font-size: var(--tt-t2); color: var(--tt-dim); }
+#gallery .got { display: flex; gap: var(--tt-s1); align-items: center; height: 26px; }
+#gallery .got i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--tt-dim); }
+#gallery .got i.on { background: var(--tt-ink); box-shadow: none; }
+#gallery .got .tt-icon { color: #E0AE1F; width: 30px; height: 30px; }
+#gallery button.just { animation: pop .6s var(--tt-ease); }
+:is(#maze, #gallery) :is(.veil, .fog) { fill: var(--tt-bg); }
+#maze .veil { opacity: .45; transition: opacity 1s var(--tt-ease); }
+:is(#maze, #gallery) .fog { opacity: .82; transition: opacity 1.6s ease .6s; }
+#maze .fog.gone, #maze.done .veil { opacity: 0; }
+#maze .ink { transition: opacity 1s var(--tt-ease) .2s; }
+#maze.done .ink { opacity: .08; }
+@media (prefers-reduced-motion: reduce) { #maze :is(.veil, .fog, .ink), #gallery button.just { transition: none; animation: none; } }
 #win {
   position: fixed; inset: 0; background: color-mix(in srgb, var(--tt-bg) 94%, transparent);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--tt-s4);
@@ -86,7 +105,7 @@ body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print, #seed) {
 #win:not([hidden]) .star { animation: pop .6s var(--tt-ease); }
 @keyframes pop { from { transform: scale(.2) rotate(-90deg); } }
 @media print {
-  header, #pad, #win, #trail, #back, #player, #cards { display: none !important; }
+  header, #pad, #win, #trail, #back, #player, #cards, #gallery { display: none !important; }
   html, body { height: auto; overflow: visible; padding: 0; }
   #box { width: 100%; padding: 0; }
   #box svg { width: 100%; height: auto; }
@@ -101,6 +120,7 @@ body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print, #seed) {
   <button id="reset" class="tt-btn tt-bare ic" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-restart"/></svg><span class="t">처음부터</span></button>
   <button id="sol" class="tt-btn tt-bare ic" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-hint"/></svg><span class="t">정답 보기</span></button>
   <button id="print" class="tt-btn tt-bare tt-round" type="button" aria-label="인쇄"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-print"/></svg></button>
+  <button id="art" class="tt-btn tt-bare ic" type="button"><svg class="tt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.5 16.5l5-5 4 4 2.5-2.5 5.5 5"/><circle cx="15.5" cy="9.5" r="1.6"/></svg><span class="t">그림 미로</span></button>
   <span id="seed"></span>
 </header>
 <main>
@@ -108,6 +128,7 @@ body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print, #seed) {
   <div id="pad"></div>
 </main>
 <div id="cards"></div>
+<div id="gallery"></div>
 <div id="win" hidden>
   <svg class="star" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-star"/></svg>
   <h1>도착!</h1>
@@ -218,9 +239,9 @@ function pickType(level, rnd) {
 }
 
 // difficulty = forks (cells with 3+ openings) on the solution path; target 3 per level
-function makeMaze(level, seed) {
+function makeMaze(level, seed, force) {
   const target = 3 * level, p = 0.9 - 0.05 * level, rnd = mulberry32(seed);
-  const type = pickType(level, rnd);
+  const type = force || pickType(level, rnd);
   let best = null;
   for (let i = 0; i < 30; i++) {
     const grid = buildGrid(type, TYPES[type].sizes[level - 1]);
@@ -236,8 +257,84 @@ function makeMaze(level, seed) {
 }
 // --- end core ---
 
+// 그림 세 점: 0..100 좌표. 앱이 직접 그린 그림(원작 사진 아님)
+const ART = {
+  mondrian: { name: '몬드리안', order: [1, 2, 3, 0], draw: () => `
+<rect width="100" height="100" fill="#F2EEE3"/>
+<rect x="30" width="70" height="68" fill="#D52B27"/>
+<rect y="68" width="30" height="32" fill="#1D3F8F"/>
+<rect x="90" y="84" width="10" height="16" fill="#F1C40F"/>
+<g fill="#161616"><rect x="28.2" width="3.6" height="100"/><rect y="66.2" width="100" height="3.6"/>
+<rect y="32.2" width="30" height="3.6"/><rect x="88.2" y="68" width="3.6" height="32"/><rect x="90" y="82.2" width="10" height="3.6"/></g>` },
+
+  hunt: { name: '수렵도', order: [1, 0, 3, 2], draw: () => {
+    // 띠를 두른 산: 혀 모양 봉우리를 세 겹(흰·붉은·노란)으로
+    const peak = (x, w, h, base) => [[1, '#F5EEDC'], [.66, '#B5452B'], [.34, '#E3AF48']].map(([k, c]) => {
+      const ww = w * k, hh = h - (1 - k) * w * .5;
+      return `<path d="M${x - ww / 2} ${base} V${base - hh + ww / 2} A${ww / 2} ${ww / 2} 0 0 1 ${x + ww / 2} ${base - hh + ww / 2} V${base}Z" fill="${c}" stroke="#2B1D14" stroke-width=".9"/>`;
+    }).join('');
+    const horse = (x, y, s, body, mane, rider) => `<g transform="translate(${x} ${y}) scale(${s})" stroke="#2B1D14" stroke-width=".7" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M9 -2 C13 -3 15 -1 17 2" fill="none" stroke="${mane}" stroke-width="1.8"/>
+  <path d="M-7 1.5 L-15 4.5 M-6 3 L-13 7 M6 2.5 L15 5 M5 3 L12 8" fill="none" stroke="${body === '#F3EADA' ? '#2B1D14' : body}" stroke-width="1.7"/>
+  <path d="M-9 -1 C-9 -4 -4 -5 0 -4.6 C5 -4.4 10 -4 10 -0.5 C10 3 5 4 0 4 C-5 4 -9 3 -9 -1Z" fill="${body}"/>
+  <path d="M-6 -3 L-10 -9.5 L-15.5 -8.5 L-16.5 -6.2 L-11.5 -5.4 L-8.5 0Z" fill="${body}"/>
+  <path d="M-10 -9.5 L-8.5 -11.5 L-9.6 -9.4" fill="none"/>
+  ${rider ? `<path d="M0 -4.5 L1.5 -11" stroke="#7A2E1B" stroke-width="3"/>
+  <circle cx="1.8" cy="-13.4" r="2" fill="#2B1D14"/>
+  <path d="M1 -9.5 L-4.5 -10.5 M-4.5 -10.5 L-13 -11" fill="none"/>
+  <path d="M-3.5 -16 Q-8.5 -10.5 -3.5 -5" fill="none" stroke-width="1"/>
+  <path d="M0.5 -4.5 L-2.5 1" stroke="#7A2E1B" stroke-width="1.8"/>` : ''}
+</g>`;
+    const deer = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" stroke="#2B1D14" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M-5 1.5 L-12 -1 M-4 2.5 L-10 3.5 M5 2 L12 5 M4 2.5 L10 7" fill="none" stroke="#8E4E25" stroke-width="1.4"/>
+  <ellipse cx="0" cy="0" rx="7" ry="3.3" fill="#A35E2E"/>
+  <path d="M-5 -2 L-8 -7.5 L-12 -7 L-12.5 -5.5 L-9 -4.6 L-7 0Z" fill="#A35E2E"/>
+  <path d="M-8 -7.5 L-7 -12 L-5 -14 M-7.3 -11 L-9.5 -13.5 M-9 -7.6 L-11 -11.5 L-13.5 -12.5 M-10.6 -10.6 L-10 -13.6" fill="none" stroke-width="1"/>
+  <path d="M7 -1 L9 -2.5" fill="none" stroke-width="1.2"/>
+</g>`;
+    const tiger = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" stroke="#2B1D14" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M-7 2 L-15 2 M-6 3 L-12 6.5 M7 2 L15 5 M6 3 L12 7.5" fill="none" stroke="#D9952F" stroke-width="2"/>
+  <path d="M10 -1 C15 -3 17 -7 20 -6" fill="none" stroke="#D9952F" stroke-width="1.6"/>
+  <ellipse cx="0" cy="0" rx="10.5" ry="3.8" fill="#E2A33C"/>
+  <circle cx="-11.5" cy="-2" r="3.4" fill="#E2A33C"/>
+  <path d="M-13 -5 L-12.5 -6.6 L-11 -5.2" fill="#E2A33C"/>
+  <path d="M-6 -3.4 L-5 0 M-2 -3.8 L-1 0.5 M2 -3.8 L3 0.5 M6 -3.2 L6.5 0" fill="none" stroke-width="1.1"/>
+  <circle cx="-12.6" cy="-2.6" r=".5" fill="#2B1D14"/>
+</g>`;
+    return `<rect width="100" height="100" fill="#E6D2A8"/>
+<circle cx="78" cy="58" r="14" fill="#DBC394" opacity=".5"/><circle cx="18" cy="40" r="10" fill="#DBC394" opacity=".5"/>
+${peak(6, 10, 34, 100)}${peak(16, 10, 24, 100)}${peak(26, 10, 40, 100)}${peak(36, 9, 28, 100)}${peak(45, 8, 18, 100)}
+${peak(64, 8, 12, 100)}${peak(73, 8, 16, 100)}${peak(82, 8, 11, 100)}${peak(92, 9, 15, 100)}
+${peak(4, 8, 16, 52)}${peak(12, 8, 11, 52)}
+${deer(24, 20, 1.3)}
+${horse(72, 30, 1.4, '#3B2418', '#2B1D14', true)}
+${horse(58, 64, 1.3, '#F3EADA', '#2B1D14', true)}
+${tiger(80, 82, 1.15)}`; } },
+
+  ilwol: { name: '일월오봉도', order: [1, 0, 2, 3], draw: () => {
+    const mtn = (x, top, w, base) => `<path d="M${x - w} ${base} C${x - w * .7} ${base - (base - top) * .5} ${x - w * .35} ${top} ${x} ${top} C${x + w * .35} ${top} ${x + w * .7} ${base - (base - top) * .5} ${x + w} ${base}Z" fill="#245A4B" stroke="#12302A" stroke-width=".8"/>
+<path d="M${x - w * .45} ${base} C${x - w * .3} ${base - (base - top) * .45} ${x - w * .15} ${top + 4} ${x} ${top + 2}" fill="none" stroke="#4C9A7A" stroke-width="2.2" stroke-linecap="round"/>`;
+    const pine = (x, dir) => `<g transform="translate(${x} 0) scale(${dir} 1)">
+<path d="M0 78 C2 64 -2 52 3 40 C6 32 4 26 6 20" fill="none" stroke="#9B3A22" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M3 44 L12 40 M4 32 L11 29 M5 24 L10 22" fill="none" stroke="#9B3A22" stroke-width="1.4" stroke-linecap="round"/>
+<g fill="#1F4A33" stroke="#12302A" stroke-width=".6"><ellipse cx="13" cy="39" rx="7" ry="2.6"/><ellipse cx="12" cy="28.5" rx="6" ry="2.3"/><ellipse cx="10" cy="21" rx="5" ry="2"/><ellipse cx="3" cy="52" rx="6" ry="2.3"/></g></g>`;
+    const waves = [80, 87, 94, 101].map((y, i) => {
+      let d = `M-8 ${y}`;
+      for (let x = -8 + (i % 2) * 5; x < 108; x += 10) d += ` a5 5 0 0 1 10 0`;
+      return `<path d="${d} V110 H-8Z" fill="${i % 2 ? '#2A568F' : '#3468A8'}" stroke="#F4F0E4" stroke-width="1.4"/>`;
+    }).join('');
+    return `<rect width="100" height="100" fill="#E9DFC2"/>
+<circle cx="21" cy="14" r="7.5" fill="#F7F3E8" stroke="#C9BE9F" stroke-width=".6"/>
+<circle cx="79" cy="14" r="7.5" fill="#D2392A"/>
+${mtn(10, 50, 12, 82)}${mtn(90, 50, 12, 82)}${mtn(29, 36, 15, 82)}${mtn(71, 36, 15, 82)}${mtn(50, 22, 19, 82)}
+<path d="M39.5 52 C39 60 40 68 39.5 78 M60.5 52 C61 60 60 68 60.5 78" fill="none" stroke="#F4F0E4" stroke-width="2.6" stroke-linecap="round"/>
+${pine(3, 1)}${pine(97, -1)}
+${waves}`; } },
+};
+const fogs = (have, order, cls = 'fog') => order.slice(have).map(q => `<rect class="${cls}" data-q="${q}" x="${q % 2 * 50}" y="${(q >> 1) * 50}" width="50" height="50"/>`).join('');
+
 const $ = id => document.getElementById(id), svg = $('maze'), RAD = Math.PI / 180;
-let level, seed, M, cards = [], pick = -1, trail, back = [], from, facing, showSol = false, won = false, holdT = 0;
+let level, seed, M, cards = [], pick = -1, trail, back = [], from, facing, showSol = false, won = false, holdT = 0, winT = 0;
 const clamp = v => Math.min(10, Math.max(1, v));
 // people: {current: id, people: [{id, name, level}]}; nothing else is saved. 사람 고르기는 틈틈의 세계(tt.js)가 해요
 let P = null;
@@ -247,15 +344,21 @@ localStorage.removeItem('maze-level-square'); localStorage.removeItem('maze-leve
 const me = () => P.people.find(p => p.id === P.current) || P.people[0];
 const save = () => { try { localStorage.setItem('maze-people', JSON.stringify(P)); } catch (e) {} }; // 저장 공간이 차도 미로는 그려요
 save();
+// 그림 조각: {그림 이름: 모은 조각 수 0..4}. 'maze-'로 시작해서 틈틈의 세계가 사람마다 따로 두고 서버와 맞춰요(maze-people은 그대로)
+let ARTP = {};
+try { ARTP = JSON.parse(localStorage.getItem('maze-art')) || {}; } catch (e) {}
+for (const k in ARTP) if (!ART[k] || !(ARTP[k] >= 0 && ARTP[k] <= 4)) delete ARTP[k];
+const saveArt = () => { try { localStorage.setItem('maze-art', JSON.stringify(ARTP)); } catch (e) {} };
 const randomSeed = () => 100000 + Math.floor(Math.random() * 900000);
 const cur = () => trail[trail.length - 1];
 const pts = (idx, cells = M.cells) => idx.map(i => cells[i].x.toFixed(3) + ',' + cells[i].y.toFixed(3)).join(' ');
 
-function start(lv, sd, m) {
-  level = clamp(lv); seed = sd;
-  history.replaceState(null, '', `#${level}-${seed}`);
-  M = m || makeMaze(level, seed);
-  document.body.classList.remove('pick');
+function start(lv, sd, m, art) {
+  level = clamp(lv); seed = sd; art = ART[art] ? art : null; clearTimeout(winT);
+  history.replaceState(null, '', `#${level}-${seed}${art ? '-' + art : ''}`);
+  M = m || makeMaze(level, seed, art && 'square'); M.art = art; // 그림 미로는 늘 네모 판(그림이 네모라서)
+  document.body.classList.remove('pick', 'gallery');
+  svg.classList.remove('done');
   trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true;
   render(); buildPad(); draw();
 }
@@ -284,22 +387,26 @@ function render(mz = M, el = svg, still) {
   const xs = cells.map(c => c.x), ys = cells.map(c => c.y), m = mz.corridor ? 1.05 : cr + 0.2; // 60° wall tips reach 1.0
   const x0 = Math.min(...xs) - m, y0 = Math.min(...ys) - m;
   el.setAttribute('viewBox', `${x0} ${y0} ${Math.max(...xs) + m - x0} ${Math.max(...ys) + m - y0}`);
+  // 그림 미로: 판(칸 바깥선까지)에 그림을 깔고, 아직 못 모은 조각엔 안개, 모은 조각엔 엷은 막(벽이 잘 보이게)
+  const art = !still && mz.art && ART[mz.art];
+  const pic = art ? `<svg x="${Math.min(...xs) - .5}" y="${Math.min(...ys) - .5}" width="${Math.max(...xs) - Math.min(...xs) + 1}" height="${Math.max(...ys) - Math.min(...ys) + 1}" viewBox="0 0 100 100" preserveAspectRatio="none">${art.draw()}<rect class="veil" width="100" height="100"/>${fogs(ARTP[mz.art] || 0, art.order)}</svg>` : '';
   const s = cells[mz.start], g = cells[mz.goal];
   const star = [...Array(10)].map((_, i) => {
     const r = (i % 2 ? 0.25 : 0.62) * u, a = (-90 + i * 36) * RAD;
     return (g.x + r * Math.cos(a)).toFixed(3) + ',' + (g.y + r * Math.sin(a)).toFixed(3);
   }).join(' ');
-  const wall = `<path d="${d}" fill="none" stroke="#222" stroke-width="${0.14 * u}" stroke-linecap="round"/>`;
+  const wall = (art ? `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="${0.42 * u}" stroke-linecap="round"/>` : '') +
+    `<path d="${d}" fill="none" stroke="#222" stroke-width="${(art ? 0.2 : 0.14) * u}" stroke-linecap="round"/>`;
   const marks = `<circle cx="${s.x}" cy="${s.y}" r="${0.5 * u}" fill="#2bb24c"/><polygon points="${star}" fill="#e53935"/>`;
   if (still) { el.innerHTML = under + marks + wall; return; }
-  el.innerHTML = `${under}${marks}
+  el.innerHTML = pic + (art ? '<g class="ink">' : '') + `${under}${marks}
     <polyline id="solpath" points="${pts(mz.path, cells)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
       stroke-dasharray="${0.3 * u} ${0.25 * u}" stroke-linecap="round" stroke-linejoin="round"/>
     <path id="back" fill="none" stroke="#8a8a8a" stroke-opacity=".8" stroke-width="${0.35 * u}" stroke-linecap="round"/>
     <polyline id="trail" fill="none" stroke="#3b82f6" stroke-opacity=".55" stroke-width="${0.45 * u}"
       stroke-linecap="round" stroke-linejoin="round"/>
     ${wall}
-    <polygon id="player" fill="#1d4ed8"/>`;
+    <polygon id="player" fill="#1d4ed8"/>` + (art ? '</g>' : '');
 }
 
 function draw() {
@@ -342,7 +449,11 @@ function go(j) {
   // backing out leaves the step in gray (a path already tried); the live path stays blue on top
   if (trail.length > 1 && trail[trail.length - 2] === j) back.push([trail.pop(), j]); else trail.push(j);
   draw();
-  if (j === M.goal) { won = true; release(); setTimeout(() => { $('win').hidden = false; }, 250); setTimeout(solved, 2000); }
+  if (j === M.goal) {
+    won = true; release();
+    if (M.art) return artWin();
+    setTimeout(() => { $('win').hidden = false; }, 250); winT = setTimeout(solved, 2000);
+  }
 }
 
 // tap = one step; hold = keep following the corridor until a fork, dead end, goal or release
@@ -370,6 +481,34 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
+// 그림 미로를 다 풀면: 벽이 흐려지고 다음 조각의 안개가 걷혀 그림이 드러나요. 다 모은 그림은 그냥 드러나기만
+function artWin() {
+  const a = M.art, have = ARTP[a] || 0, q = ART[a].order[have];
+  if (have < 4) { ARTP[a] = have + 1; saveArt(); }
+  svg.classList.add('done');
+  if (q !== undefined) svg.querySelector(`.fog[data-q="${q}"]`).classList.add('gone');
+  winT = setTimeout(() => showGallery(a), 3600);
+}
+function showGallery(just) {
+  clearTimeout(winT); release(); won = false; $('win').hidden = true;
+  history.replaceState(null, '', location.pathname + location.search);
+  const box = $('gallery');
+  box.innerHTML = '';
+  Object.keys(ART).forEach(k => {
+    const a = ART[k], have = ARTP[k] || 0, b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('aria-label', a.name);
+    b.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${a.draw()}${fogs(have, a.order)}</svg>
+      <span class="nm">${a.name}</span><span class="got">${have >= 4 ? '<svg class="tt-icon"><use href="/kids-hub/shared/icons.svg#i-star"/></svg>'
+      : [0, 1, 2, 3].map(i => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}</span>`;
+    if (k === just) b.classList.add('just');
+    b.onclick = () => start(me().level, randomSeed(), null, k);
+    box.append(b);
+  });
+  document.body.classList.add('pick', 'gallery');
+  $('art').classList.add('on');
+  $('lvl').textContent = '단계 ' + me().level;
+}
+
 // three cards: easy / just right / hard; kept until a maze is solved
 const LABELS = ['쉬워요', '딱 맞아요', '어려워요'];
 function newCards() {
@@ -383,7 +522,8 @@ function newCards() {
   });
 }
 function showCards() {
-  release(); won = false; $('win').hidden = true;
+  clearTimeout(winT); release(); won = false; $('win').hidden = true;
+  document.body.classList.remove('gallery'); $('art').classList.remove('on');
   history.replaceState(null, '', location.pathname + location.search);
   const box = $('cards');
   if (!box.children.length) cards.forEach((c, i) => {
@@ -402,17 +542,21 @@ function solved() {
   if (pick === 2) { me().level = clamp(me().level + 1); save(); } // solved the hard one → level up
   pick = -1; fresh();
 }
-const setLevel = lv => { me().level = clamp(lv); save(); fresh(); };
+const setLevel = lv => { me().level = clamp(lv); save(); if (document.body.classList.contains('gallery')) { newCards(); $('cards').innerHTML = ''; showGallery(); } else fresh(); };
 $('minus').onclick = () => setLevel(me().level - 1);
 $('plus').onclick = () => setLevel(me().level + 1);
-$('new').onclick = showCards;
-$('reset').onclick = () => { trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true; draw(); };
+$('new').onclick = () => M && M.art ? showGallery() : showCards();
+$('art').onclick = () => document.body.classList.contains('gallery') ? showCards() : showGallery();
+$('reset').onclick = () => {
+  clearTimeout(winT); trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true;
+  if (M.art) { svg.classList.remove('done'); render(); } draw();
+};
 $('sol').onclick = () => { showSol = !showSol; draw(); };
 $('print').onclick = () => window.print();
 
-const h = /^#(\d{1,2})-(\d{1,9})$/.exec(location.hash);
+const h = /^#(\d{1,2})-(\d{1,9})(?:-([a-z]+))?$/.exec(location.hash);
 newCards();
-if (h && +h[1] >= 1 && +h[1] <= 10) start(+h[1], +h[2]); // cards wait for 다른 미로
+if (h && +h[1] >= 1 && +h[1] <= 10) start(+h[1], +h[2], null, h[3]); // cards wait for 다른 미로
 else showCards();
 </script>
 </body>
