@@ -41,11 +41,11 @@ header .tt-btn.tt-round { width: var(--tt-tap); padding: 0; }
   header .tt-btn .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   header .tt-btn.ic { width: var(--tt-tap); padding: 0; }
 }
-/* iPhone 세로: 고르기는 한 줄(그림 미로 단추는 카드 아래로), 미로에서는 두 줄 (문·단계 / 새 미로·처음부터·정답). 인쇄는 폰에서 숨김 */
+/* iPhone 세로: 머리줄은 늘 한 줄. 고르기는 그림 미로 단추를 카드 아래로, 미로에서는 단계 바꾸기를 숨김(고르기에서 바꿈). 인쇄는 폰에서 숨김 */
 @media (max-width: 600px) {
   header { gap: var(--tt-s1); padding: var(--tt-s1) 8px; }
   #lvl { min-width: 0; font-size: var(--tt-t1); }
-  #print { display: none; }
+  #print, body:not(.pick) .group { display: none; }
   body > #art { flex: none; align-self: center; margin: 0 0 var(--tt-s3); }
   body > #art:not(.on) { box-shadow: inset 0 0 0 2px var(--tt-track); }
 }
