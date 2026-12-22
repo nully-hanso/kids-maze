@@ -36,18 +36,18 @@ header .tt-btn.tt-round { width: var(--tt-tap); padding: 0; }
 .tt-btn.on { background: var(--tt-ink); color: var(--tt-bg); box-shadow: none; }
 .group { display: flex; gap: var(--tt-s1); align-items: center; }
 #lvl { font-size: var(--tt-t2); min-width: 3.6em; text-align: center; }
-#seed { font-family: var(--tt-body); font-size: var(--tt-t1); color: var(--tt-dim); margin-left: auto; }
 /* 좁은 화면: 글자는 숨기고 아이콘만 */
 @media (max-width: 860px) {
   header .tt-btn .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   header .tt-btn.ic { width: var(--tt-tap); padding: 0; }
-  #seed { display: none; }
 }
-/* iPhone 세로: 머리줄을 두 줄로 (문·단계 / 새 미로·처음부터·정답). 인쇄는 폰에서 숨김 */
+/* iPhone 세로: 고르기는 한 줄(그림 미로 단추는 카드 아래로), 미로에서는 두 줄 (문·단계 / 새 미로·처음부터·정답). 인쇄는 폰에서 숨김 */
 @media (max-width: 600px) {
   header { gap: var(--tt-s1); padding: var(--tt-s1) 8px; }
   #lvl { min-width: 0; font-size: var(--tt-t1); }
   #print { display: none; }
+  body > #art { flex: none; align-self: center; margin: 0 0 var(--tt-s3); }
+  body > #art:not(.on) { box-shadow: inset 0 0 0 2px var(--tt-track); }
 }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; }
 #box { flex: 1; min-height: 0; min-width: 0; width: 100%; padding: 8px; }
@@ -64,24 +64,26 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
 }
 /* 고르기 화면: 미로 세 장 (쉬워요 · 딱 맞아요 · 어려워요) */
 #cards { flex: 1; min-height: 0; display: flex; gap: var(--tt-s3); padding: var(--tt-s3); }
-body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print, #seed) { display: none !important; }
+body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print) { display: none !important; }
 body:not(.pick) #art, body:not(.gallery) #gallery, body.gallery #cards { display: none !important; }
 :is(#cards, #gallery) button { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--tt-s2);
   padding: var(--tt-s3); border: 0; border-radius: var(--tt-r-board); background: var(--tt-well); color: var(--tt-ink);
   font: inherit; font-size: var(--tt-t4); transition: transform var(--tt-press) var(--tt-ease); }
 :is(#cards, #gallery) button:active { transform: scale(.96); }
-#cards button:nth-child(2) { box-shadow: inset 0 0 0 4px var(--tt-ink); }
+/* 딱 맞아요 = 추천: 이름표만 주 버튼 색 알약 */
+#cards button:nth-child(2) span { padding: var(--tt-lift) var(--tt-s4) 0; border-radius: var(--tt-r-pill); background: var(--tt-go); color: var(--tt-on-go); }
 :is(#cards, #gallery) button > svg { flex: 1; min-height: 0; width: 100%; }
 @media (max-width: 600px) {
   #cards, #gallery { flex-direction: column; }
   :is(#cards, #gallery) button { flex-direction: row; font-size: var(--tt-t3); }
+  :is(#cards, #gallery) button > svg { align-self: stretch; } /* 카드 여백 안에 들어오게 */
   #cards span { width: 4.5em; }
+  #cards button:nth-child(2) span { padding-inline: 0; }
   #gallery .nm { display: none; }
 }
 /* 그림 미로: 그림이 판이 되고, 풀 때마다 그림 한 조각(4분의 1)이 안개를 벗어요. 글이나 문제는 없어요 */
 #gallery { flex: 1; min-height: 0; display: flex; gap: var(--tt-s3); padding: var(--tt-s3); }
 #gallery button { border-radius: var(--tt-r-board); overflow: hidden; }
-#gallery button > svg { border-radius: var(--tt-r-cell); }
 #gallery .nm { font-size: var(--tt-t2); color: var(--tt-dim); }
 #gallery .got { display: flex; gap: var(--tt-s1); align-items: center; height: 26px; }
 #gallery .got i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--tt-dim); }
@@ -120,7 +122,6 @@ body:not(.pick) #art, body:not(.gallery) #gallery, body.gallery #cards { display
   <button id="sol" class="tt-btn tt-bare ic" type="button"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-hint"/></svg><span class="t">정답 보기</span></button>
   <button id="print" class="tt-btn tt-bare tt-round" type="button" aria-label="인쇄"><svg class="tt-icon" aria-hidden="true"><use href="/kids-hub/shared/icons.svg#i-print"/></svg></button>
   <button id="art" class="tt-btn tt-bare ic" type="button"><svg class="tt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.5 16.5l5-5 4 4 2.5-2.5 5.5 5"/><circle cx="15.5" cy="9.5" r="1.6"/></svg><span class="t">그림 미로</span></button>
-  <span id="seed"></span>
 </header>
 <main>
   <div id="box"><svg id="maze" preserveAspectRatio="xMidYMid meet"></svg></div>
@@ -348,6 +349,7 @@ let ARTP = {};
 try { ARTP = JSON.parse(localStorage.getItem('maze-art')) || {}; } catch (e) {}
 for (const k in ARTP) if (!ART[k] || !(ARTP[k] >= 0 && ARTP[k] <= 4)) delete ARTP[k];
 const saveArt = () => { try { localStorage.setItem('maze-art', JSON.stringify(ARTP)); } catch (e) {} };
+const bar = on => window.TT?.bar?.(on); // 머리줄: 걷는 동안 숨고, 도착하거나 고르는 화면이면 보임
 const randomSeed = () => 100000 + Math.floor(Math.random() * 900000);
 const cur = () => trail[trail.length - 1];
 const pts = (idx, cells = M.cells) => idx.map(i => cells[i].x.toFixed(3) + ',' + cells[i].y.toFixed(3)).join(' ');
@@ -418,7 +420,6 @@ function draw() {
   $('sol').classList.toggle('on', showSol);
   [...$('pad').children].forEach((b, dir) => b.classList.toggle('off', target(dir) < 0));
   $('lvl').textContent = '단계 ' + me().level;
-  $('seed').textContent = '미로 #' + seed;
 }
 
 function buildPad() {
@@ -447,7 +448,7 @@ function go(j) {
   from = cur();
   // backing out leaves the step in gray (a path already tried); the live path stays blue on top
   if (trail.length > 1 && trail[trail.length - 2] === j) back.push([trail.pop(), j]); else trail.push(j);
-  draw();
+  draw(); bar(j === M.goal);
   if (j === M.goal) {
     won = true; release();
     if (M.art) return artWin();
@@ -489,14 +490,14 @@ function artWin() {
   winT = setTimeout(() => showGallery(a), 3600);
 }
 function showGallery(just) {
-  clearTimeout(winT); release(); won = false; $('win').hidden = true;
+  clearTimeout(winT); release(); bar(true); won = false; $('win').hidden = true;
   history.replaceState(null, '', location.pathname + location.search);
   const box = $('gallery');
   box.innerHTML = '';
   Object.keys(ART).forEach(k => {
     const a = ART[k], have = ARTP[k] || 0, b = document.createElement('button');
     b.type = 'button'; b.setAttribute('aria-label', a.name);
-    b.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${a.draw()}${fogs(have, a.order)}</svg>
+    b.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><svg width="100" height="100">${a.draw()}${fogs(have, a.order)}</svg></svg>
       <span class="nm">${a.name}</span><span class="got">${have >= 4 ? '<svg class="tt-icon"><use href="/kids-hub/shared/icons.svg#i-star"/></svg>'
       : [0, 1, 2, 3].map(i => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}</span>`;
     if (k === just) b.classList.add('just');
@@ -521,7 +522,7 @@ function newCards() {
   });
 }
 function showCards() {
-  clearTimeout(winT); release(); won = false; $('win').hidden = true;
+  clearTimeout(winT); release(); bar(true); won = false; $('win').hidden = true;
   document.body.classList.remove('gallery'); $('art').classList.remove('on');
   history.replaceState(null, '', location.pathname + location.search);
   const box = $('cards');
@@ -546,6 +547,10 @@ $('minus').onclick = () => setLevel(me().level - 1);
 $('plus').onclick = () => setLevel(me().level + 1);
 $('new').onclick = () => M && M.art ? showGallery() : showCards();
 $('art').onclick = () => document.body.classList.contains('gallery') ? showCards() : showGallery();
+// 폰에서는 머리줄이 한 줄이 되게 그림 미로 단추를 카드 아래에 둠
+const phone = matchMedia('(max-width: 600px)');
+const putArt = () => phone.matches ? $('gallery').after($('art')) : document.querySelector('header').append($('art'));
+phone.onchange = putArt; putArt();
 $('reset').onclick = () => {
   clearTimeout(winT); trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true;
   if (M.art) { svg.classList.remove('done'); render(); } draw();
