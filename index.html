@@ -62,7 +62,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
   main { flex-direction: row; }
   #box { width: auto; height: 100%; }
 }
-/* 고르기 화면: 미로 세 장 (쉬워요 · 딱 맞아요 · 어려워요) */
+/* 고르기 화면: 미로 세 장 (1 · 2 · 3). 아이가 쉬움·어려움 말에 위축되지 않게 숫자만 */
 #cards { flex: 1; min-height: 0; display: flex; gap: var(--tt-s3); padding: var(--tt-s3); }
 body:not(.pick) #cards, body.pick :is(main, #new, #reset, #sol, #print) { display: none !important; }
 body:not(.pick) #art, body:not(.gallery) #gallery, body.gallery #cards { display: none !important; }
@@ -70,7 +70,7 @@ body:not(.pick) #art, body:not(.gallery) #gallery, body.gallery #cards { display
   padding: var(--tt-s3); border: 0; border-radius: var(--tt-r-board); background: var(--tt-well); color: var(--tt-ink);
   font: inherit; font-size: var(--tt-t4); transition: transform var(--tt-press) var(--tt-ease); }
 :is(#cards, #gallery) button:active { transform: scale(.96); }
-/* 딱 맞아요 = 추천: 이름표만 주 버튼 색 알약 */
+/* 2 = 지금 단계(추천): 이름표만 주 버튼 색 알약 */
 #cards button:nth-child(2) span { padding: var(--tt-lift) var(--tt-s4) 0; border-radius: var(--tt-r-pill); background: var(--tt-go); color: var(--tt-on-go); }
 :is(#cards, #gallery) button > svg { flex: 1; min-height: 0; width: 100%; }
 @media (max-width: 600px) {
@@ -509,8 +509,8 @@ function showGallery(just) {
   $('lvl').textContent = '단계 ' + me().level;
 }
 
-// three cards: easy / just right / hard; kept until a maze is solved
-const LABELS = ['쉬워요', '딱 맞아요', '어려워요'];
+// three cards: level −1 / same / +1, shown only as 1 2 3 (no easy/hard words for the child); kept until a maze is solved
+const LABELS = ['1', '2', '3'];
 function newCards() {
   const lv = me().level, used = [];
   cards = [lv - 1, lv, lv + 1].map(l => {
@@ -529,7 +529,8 @@ function showCards() {
   if (!box.children.length) cards.forEach((c, i) => {
     c.m = c.m || makeMaze(c.level, c.seed);
     const b = document.createElement('button');
-    b.type = 'button'; b.innerHTML = `<svg preserveAspectRatio="xMidYMid meet"></svg><span>${LABELS[i]}</span>`;
+    b.type = 'button'; b.setAttribute('aria-label', '미로 ' + LABELS[i]);
+    b.innerHTML = `<svg preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg><span aria-hidden="true">${LABELS[i]}</span>`;
     render(c.m, b.firstChild, true);
     b.onclick = () => { pick = i; start(c.level, c.seed, c.m); };
     box.append(b);
