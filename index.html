@@ -36,6 +36,8 @@ header .tt-btn.tt-round { width: var(--tt-tap); padding: 0; }
 .tt-btn.on { background: var(--tt-ink); color: var(--tt-bg); box-shadow: none; }
 .group { display: flex; gap: var(--tt-s1); align-items: center; }
 #lvl { font-size: var(--tt-t2); min-width: 3.6em; text-align: center; }
+/* 단계는 −/+로만 바뀌어요: 고르기 화면에서는 두 단추를 판 색으로 채워 눈에 띄게 */
+body.pick .group .tt-btn { background: var(--tt-well); }
 /* 좁은 화면: 글자는 숨기고 아이콘만 */
 @media (max-width: 860px) {
   header .tt-btn .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -105,8 +107,10 @@ body:not(.pick) #art, body:not(.gallery) #gallery, body.gallery #cards { display
 #win h1 { font-weight: 400; font-size: var(--tt-t5); }
 #win:not([hidden]) .star { animation: pop .6s var(--tt-ease); }
 @keyframes pop { from { transform: scale(.2) rotate(-90deg); } }
+#lock.shake > * { animation: shake .5s var(--tt-ease); transform-box: view-box; }
+@keyframes shake { 20% { transform: translateX(-.12px); } 40% { transform: translateX(.1px); } 60% { transform: translateX(-.07px); } 80% { transform: translateX(.04px); } }
 @media print {
-  header, #pad, #win, #trail, #back, #player, #cards, #gallery { display: none !important; }
+  header, #pad, #win, .walk, #player, #cards, #gallery { display: none !important; }
   html, body { height: auto; overflow: visible; padding: 0; }
   #box { width: 100%; padding: 0; }
   #box svg { width: 100%; height: auto; }
@@ -157,7 +161,7 @@ const LAT = {
   node: { ap: 0.5, angles: [0, 60, 120, 180, 240, 300], corridor: true,
     cell: (r, c) => ({ x: c + r / 2, y: r * R3 / 2, dirs: [[0, 0, 1], [1, 1, 0], [2, 1, -1], [3, 0, -1], [4, -1, 0], [5, -1, 1]] }) },
 };
-// cell type + frame. sizes[level-1] = frame size n, calibrated so the median fork count ≈ 3×level
+// cell type + frame. sizes[level-1] = frame size n, first calibrated so the median fork count ≈ 3×level (before RULES lengthening)
 // with cells ≥ 22px (path types: node spacing ≥ 30px) on a portrait iPad (0 = can't reach it, skip at that level).
 // Remove an entry to drop a type. Path frames use cube coords q = c, r = r, s = −q−r.
 const TYPES = {
@@ -210,19 +214,67 @@ function buildGrid(type, n) {
   return grid;
 }
 
-// growing tree: newest active cell with probability p, else a random active cell
-function carve(cells, rnd, p) {
-  const links = cells.map(() => new Set()), seen = new Uint8Array(cells.length);
-  const first = Math.floor(rnd() * cells.length), active = [first];
+// growing tree: newest active cell with probability p, else a random active cell.
+// weave (square only) = chance to dig under a straight corridor: the crossed cell B keeps its over passage,
+// and a new "under" node U (same spot) joins the two cells on either side. cells is this maze's own copy and grows.
+function carve(cells, rnd, p, weave = 0) {
+  const links = cells.map(() => new Set()), seen = [], first = Math.floor(rnd() * cells.length), active = [first];
   seen[first] = 1;
+  const cross = i => cells[i].over !== undefined || cells[i].under !== undefined;
   while (active.length) {
     const ai = rnd() < p ? active.length - 1 : Math.floor(rnd() * active.length), c = active[ai];
     const opts = cells[c].nbrs.filter(nb => !seen[nb.cell]);
+    const tun = !weave || cross(c) ? [] : cells[c].nbrs.filter(({ dir, cell: b }) => {
+      if (!seen[b] || cross(b) || links[b].size !== 2) return false;
+      const side = cells[b].nbrs, far = side.find(e => e.dir === dir);
+      const l = side.filter(e => e.dir % 2 !== dir % 2 && links[b].has(e.cell));
+      return far && !seen[far.cell] && !cross(far.cell) && l.length === 2; // b runs straight across our way
+    });
+    if (tun.length && rnd() < weave) {
+      const { dir, cell: b } = tun[Math.floor(rnd() * tun.length)], o = (dir + 2) % 4, f = cells[b].nbrs.find(e => e.dir === dir).cell;
+      const u = cells.length, swap = (i, d) => { cells[i] = { ...cells[i], nbrs: cells[i].nbrs.map(e => e.dir === d ? { dir: d, cell: u } : e) }; };
+      cells.push({ ...cells[b], dirs: [], over: undefined, under: b, nbrs: [{ dir, cell: f }, { dir: o, cell: c }] });
+      cells[b] = { ...cells[b], over: u };
+      swap(c, dir); swap(f, o);
+      links.push(new Set([c, f])); links[c].add(u); links[f].add(u); seen[u] = seen[f] = 1; active.push(f);
+      continue;
+    }
     if (!opts.length) { active.splice(ai, 1); continue; }
     const n = opts[Math.floor(rnd() * opts.length)].cell;
     links[c].add(n); links[n].add(c); seen[n] = 1; active.push(n);
   }
   return links;
+}
+
+// wrong branches = parts hanging off the solution path; depth = cells to its farthest end
+function branches(links, path) {
+  const on = new Set(path), out = [];
+  for (const j of path) for (const n of links[j]) if (!on.has(n)) {
+    const S = [n], par = new Map([[n, j]]), dep = new Map([[n, 1]]);
+    let far = n;
+    for (let k = 0; k < S.length; k++) for (const x of links[S[k]]) if (x !== par.get(S[k])) {
+      par.set(x, S[k]); dep.set(x, dep.get(S[k]) + 1); S.push(x); if (dep.get(x) > dep.get(far)) far = x;
+    }
+    out.push({ j, n, S, depth: dep.get(far), far });
+  }
+  return out;
+}
+// longer dead ends: cut a wrong branch that ends within `min` cells off the path and hang it on a
+// neighbouring wrong branch instead. The maze stays one tree and the solution path doesn't change.
+function lengthen(cells, links, path, rnd, min) {
+  const on = new Set(path), cross = i => cells[i].over !== undefined || cells[i].under !== undefined;
+  for (let it = 0; it < cells.length; it++) {
+    const short = branches(links, path).filter(b => b.depth <= min && !cross(b.j) && !cross(b.n));
+    let moved = false;
+    for (let k = short.length; k > 0 && !moved; k--) {
+      const b = short.splice(Math.floor(rnd() * k), 1)[0], inS = new Set(b.S), opt = [];
+      for (const x of b.S) if (!cross(x)) for (const { cell: y } of cells[x].nbrs) if (!inS.has(y) && !on.has(y) && !cross(y)) opt.push([x, y]);
+      if (!opt.length) continue;
+      const [x, y] = opt[Math.floor(rnd() * opt.length)];
+      links[b.j].delete(b.n); links[b.n].delete(b.j); links[x].add(y); links[y].add(x); moved = true;
+    }
+    if (!moved) return;
+  }
 }
 
 function bfsPrev(links, from) {
@@ -238,21 +290,41 @@ function pickType(level, rnd) {
   return types[Math.floor(rnd() * types.length)];
 }
 
-// difficulty = forks (cells with 3+ openings) on the solution path; target 3 per level
+// what each level adds. Levels 1–2 stay light; from 3 short dead ends are folded into longer ones,
+// the key from 4, bridges (square frame only) from 6, so each new thing first shows up alone.
+const RULES = lv => ({
+  min: lv < 3 ? 0 : lv < 5 ? 2 : lv < 8 ? 3 : 4,        // wrong branches ending within this many cells get lengthened
+  forks: lv < 3 ? 3 * lv : Math.round(1.6 * lv),       // forks on the solution path to aim for (lengthening merges many)
+  key: lv >= 4,
+  weave: lv >= 6 ? 0.1 + 0.03 * (lv - 6) : 0,
+});
+const canEnter = (m, j, hasKey) => j !== m.goal || m.key < 0 || hasKey; // the goal's door opens only with the key
+
+// difficulty = forks (cells with 3+ openings) on the solution path, plus the level's RULES
 function makeMaze(level, seed, force) {
-  const target = 3 * level, p = 0.9 - 0.05 * level, rnd = mulberry32(seed);
+  const R = RULES(level), p = 0.9 - 0.05 * level, rnd = mulberry32(seed);
   const type = force || pickType(level, rnd);
   let best = null;
   for (let i = 0; i < 30; i++) {
-    const grid = buildGrid(type, TYPES[type].sizes[level - 1]);
-    const links = carve(grid.cells, mulberry32(rnd() * 4294967296 >>> 0), p), n = grid.cells.length;
+    const grid = buildGrid(type, TYPES[type].sizes[level - 1]), cells = grid.cells.slice(), crnd = mulberry32(rnd() * 4294967296 >>> 0);
+    const links = carve(cells, crnd, p, type === 'square' ? R.weave : 0), n = cells.length;
     const prev = bfsPrev(links, grid.start), path = [grid.goal];
     while (path[0] !== grid.start) path.unshift(prev[path[0]]);
+    if (R.min) lengthen(cells, links, path, crnd, R.min);
     console.assert(links.reduce((s, l) => s + l.size, 0) / 2 === n - 1, 'passages != cells-1');
-    console.assert(prev.every(v => v >= 0), 'unreachable cell');
+    console.assert(bfsPrev(links, grid.start).every(v => v >= 0), 'unreachable cell');
     const score = path.filter(j => links[j].size >= 3).length;
-    if (!best || Math.abs(score - target) < Math.abs(best.score - target)) best = { ...grid, links, path, score };
+    if (!best || Math.abs(score - R.forks) < Math.abs(best.score - R.forks)) best = { ...grid, cells, links, path, score };
   }
+  // key: the far end of the deepest wrong branch, so it means going off the way and coming back
+  best.key = -1;
+  if (R.key) {
+    const bs = branches(best.links, best.path).filter(b => b.depth >= 2 && b.j !== best.goal); // not behind the door
+    if (bs.length) best.key = bs.reduce((a, b) => b.depth > a.depth ? b : a).far;
+  }
+  // 정답 보기: start → (key →) goal
+  const walk = (a, b) => { const pv = bfsPrev(best.links, a), w = [b]; while (w[0] !== a) w.unshift(pv[w[0]]); return w; };
+  best.route = best.key < 0 ? best.path : walk(best.start, best.key).concat(walk(best.key, best.goal).slice(1));
   return best;
 }
 // --- end core ---
@@ -334,7 +406,7 @@ ${waves}`; } },
 const fogs = (have, order, cls = 'fog') => order.slice(have).map(q => `<rect class="${cls}" data-q="${q}" x="${q % 2 * 50}" y="${(q >> 1) * 50}" width="50" height="50"/>`).join('');
 
 const $ = id => document.getElementById(id), svg = $('maze'), RAD = Math.PI / 180;
-let level, seed, M, cards = [], pick = -1, trail, back = [], from, facing, showSol = false, won = false, holdT = 0, winT = 0;
+let level, seed, M, cards = [], trail, back = [], keyTrail = [], hasKey = false, from, facing, showSol = false, won = false, holdT = 0, winT = 0;
 const clamp = v => Math.min(10, Math.max(1, v));
 // people: {current: id, people: [{id, name, level}]}; nothing else is saved. 사람 고르기는 틈틈의 세계(tt.js)가 해요
 let P = null;
@@ -353,6 +425,16 @@ const bar = on => window.TT?.bar?.(on); // 머리줄: 걷는 동안 숨고, 도�
 const randomSeed = () => 100000 + Math.floor(Math.random() * 900000);
 const cur = () => trail[trail.length - 1];
 const pts = (idx, cells = M.cells) => idx.map(i => cells[i].x.toFixed(3) + ',' + cells[i].y.toFixed(3)).join(' ');
+// a walk as path data, only the steps drawn under (top=false) or over (top=true) the bridge decks; a step that touches a bridge's over cell goes on top
+function runs(w, top, mz = M) {
+  let d = '', last = -1;
+  for (let i = 1; i < w.length; i++) {
+    const a = w[i - 1], b = w[i];
+    if ((mz.cells[a].over !== undefined || mz.cells[b].over !== undefined) !== top) continue;
+    d += (last === a ? 'L' : 'M' + pts([a], mz.cells) + 'L') + pts([b], mz.cells); last = b;
+  }
+  return d;
+}
 
 function start(lv, sd, m, art) {
   level = clamp(lv); seed = sd; art = ART[art] ? art : null; clearTimeout(winT);
@@ -360,7 +442,7 @@ function start(lv, sd, m, art) {
   M = m || makeMaze(level, seed, art && 'square'); M.art = art; // 그림 미로는 늘 네모 판(그림이 네모라서)
   document.body.classList.remove('pick', 'gallery');
   svg.classList.remove('done');
-  trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true;
+  trail = [M.start]; back = []; keyTrail = []; hasKey = false; from = -1; facing = 0; won = false; $('win').hidden = true;
   render(); buildPad(); draw();
 }
 
@@ -381,6 +463,7 @@ function render(mz = M, el = svg, still) {
   } else cells.forEach((c, i) => c.dirs.forEach(([dir]) => {
     const nb = c.nbrs.find(n => n.dir === dir);
     if (nb && (links[i].has(nb.cell) || nb.cell < i)) return; // open, or drawn by the other cell
+    if (c.over !== undefined && cells[c.over].nbrs.some(e => e.dir === dir)) return; // the under passage goes out here
     const a1 = (angles[dir] - 180 / k) * RAD, a2 = (angles[dir] + 180 / k) * RAD;
     d += `M${(c.x + cr * Math.cos(a1)).toFixed(3)} ${(c.y + cr * Math.sin(a1)).toFixed(3)}` +
          `L${(c.x + cr * Math.cos(a2)).toFixed(3)} ${(c.y + cr * Math.sin(a2)).toFixed(3)}`;
@@ -399,24 +482,42 @@ function render(mz = M, el = svg, still) {
   const wall = (art ? `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="${0.42 * u}" stroke-linecap="round"/>` : '') +
     `<path d="${d}" fill="none" stroke="#222" stroke-width="${(art ? 0.2 : 0.14) * u}" stroke-linecap="round"/>`;
   const marks = `<circle cx="${s.x}" cy="${s.y}" r="${0.5 * u}" fill="#2bb24c"/><polygon points="${star}" fill="#e53935"/>`;
-  if (still) { el.innerHTML = under + marks + wall; return; }
-  el.innerHTML = pic + (art ? '<g class="ink">' : '') + `${under}${marks}
-    <polyline id="solpath" points="${pts(mz.path, cells)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
-      stroke-dasharray="${0.3 * u} ${0.25 * u}" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="back" fill="none" stroke="#8a8a8a" stroke-opacity=".8" stroke-width="${0.35 * u}" stroke-linecap="round"/>
-    <polyline id="trail" fill="none" stroke="#3b82f6" stroke-opacity=".55" stroke-width="${0.45 * u}"
-      stroke-linecap="round" stroke-linejoin="round"/>
-    ${wall}
+  // 다리(임시 그림, 디자인이 오면 바꿈): 위로 가는 길 방향으로 놓인 판과 난간. 아래 길은 판 밑으로 지나가요
+  const deck = cells.map(c => {
+    if (c.over === undefined) return '';
+    const a = angles[cells[c.over].nbrs[0].dir] + 90;
+    return `<g class="deck" transform="translate(${c.x} ${c.y}) rotate(${a})"><rect x="-.26" y="-.5" width=".52" height="1" fill="#1F2E22" opacity=".18"/>
+      <rect x="-.5" y="-.3" width="1" height=".6" fill="#E9D3A6"/>
+      <path d="M-.5 -.3H.5M-.5 .3H.5" stroke="#7A5230" stroke-width=".09" stroke-linecap="round"/></g>`;
+  }).join('');
+  // 열쇠와 문(임시 그림): 열쇠를 주우면 문의 자물쇠가 사라져요
+  const kc = cells[mz.key];
+  const keyArt = kc ? `<g id="key" transform="translate(${kc.x} ${kc.y}) scale(${u})" fill="none" stroke="#B7791F" stroke-width=".2" stroke-linecap="round">
+      <circle cx="-.36" cy="0" r=".26" fill="#F0C23A"/><path d="M-.1 0H.62M.44 0V.26M.62 0V.2"/></g>` +
+    `<g id="lock" transform="translate(${g.x} ${g.y}) scale(${u})"><path d="M-.28 -.08V-.32A.28 .28 0 0 1 .28 -.32V-.08" fill="none" stroke="#1F2E22" stroke-width=".15"/>
+      <rect x="-.44" y="-.1" width=".88" height=".66" rx=".12" fill="#1F2E22"/><circle cx="0" cy=".2" r=".1" fill="#F0C23A"/></g>` : '';
+  if (still) { el.innerHTML = under + marks + wall + deck + keyArt; return; }
+  const sol = top => `<path class="sol" d="${runs(mz.route, top, mz)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
+      stroke-dasharray="${0.3 * u} ${0.25 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const back = id => `<path id="${id}" class="walk" fill="none" stroke="#8a8a8a" stroke-opacity=".8" stroke-width="${0.35 * u}" stroke-linecap="round"/>`;
+  const trl = id => `<path id="${id}" class="walk" fill="none" stroke="#3b82f6" stroke-opacity=".55" stroke-width="${0.45 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  el.innerHTML = pic + (art ? '<g class="ink">' : '') + `${under}${marks}${sol(false)}${back('back')}${trl('trail')}
+    ${wall}${deck}${sol(true)}${back('backT')}${trl('trailT')}${keyArt}
     <polygon id="player" fill="#1d4ed8"/>` + (art ? '</g>' : '');
 }
 
 function draw() {
   const c = M.cells[cur()], u = M.ap, f = facing * RAD;
-  $('trail').setAttribute('points', pts(trail));
-  $('back').setAttribute('d', back.map(e => 'M' + pts(e).replace(' ', 'L')).join(''));
+  const walked = [keyTrail, trail];
+  for (const top of [false, true]) {
+    $(top ? 'trailT' : 'trail').setAttribute('d', walked.map(w => runs(w, top)).join(''));
+    $(top ? 'backT' : 'back').setAttribute('d', back.map(e => runs(e, top)).join(''));
+  }
+  if ($('key')) { $('key').style.display = hasKey ? 'none' : ''; $('lock').style.display = hasKey ? 'none' : ''; }
+  $('player').style.opacity = c.under !== undefined ? .5 : ''; // under the bridge
   $('player').setAttribute('points', [[0, 0.62], [140, 0.5], [-140, 0.5]].map(([da, r]) =>
     (c.x + r * u * Math.cos(f + da * RAD)).toFixed(3) + ',' + (c.y + r * u * Math.sin(f + da * RAD)).toFixed(3)).join(' '));
-  $('solpath').style.display = showSol ? '' : 'none';
+  svg.querySelectorAll('.sol').forEach(e => { e.style.display = showSol ? '' : 'none'; });
   $('sol').classList.toggle('on', showSol);
   [...$('pad').children].forEach((b, dir) => b.classList.toggle('off', target(dir) < 0));
   $('lvl').textContent = '단계 ' + me().level;
@@ -442,31 +543,37 @@ function target(btn) {
   return nb && M.links[cur()].has(nb.cell) ? nb.cell : -1;
 }
 
+// no key yet: the door stays shut and its lock wiggles, nothing else happens
 function go(j) {
+  if (!canEnter(M, j, hasKey)) {
+    const k = $('lock'); k.classList.remove('shake'); void k.getBBox(); k.classList.add('shake');
+    return false;
+  }
   const c = M.cells[cur()], t = M.cells[j];
   facing = Math.atan2(t.y - c.y, t.x - c.x) / RAD;
   from = cur();
   // backing out leaves the step in gray (a path already tried); the live path stays blue on top
   if (trail.length > 1 && trail[trail.length - 2] === j) back.push([trail.pop(), j]); else trail.push(j);
+  // picking up the key: the walk so far stays blue, and the way back out of the key's branch counts as new road, not gray
+  if (j === M.key && !hasKey) { hasKey = true; keyTrail = keyTrail.concat(trail); trail = [j]; }
   draw(); bar(j === M.goal);
   if (j === M.goal) {
     won = true; release();
     if (M.art) return artWin();
     setTimeout(() => { $('win').hidden = false; }, 250); winT = setTimeout(solved, 2000);
   }
+  return true;
 }
 
 // tap = one step; hold = keep following the corridor until a fork, dead end, goal or release
 function press(dir) {
   release();
   const j = target(dir);
-  if (won || j < 0) return;
-  go(j);
+  if (won || j < 0 || !go(j)) return;
   holdT = setTimeout(function walk() {
     if (won) return;
     const exits = [...M.links[cur()]].filter(n => n !== from);
-    if (exits.length !== 1) return;
-    go(exits[0]);
+    if (exits.length !== 1 || !go(exits[0])) return;
     holdT = setTimeout(walk, 110);
   }, 300);
 }
@@ -532,17 +639,14 @@ function showCards() {
     b.type = 'button'; b.setAttribute('aria-label', '미로 ' + LABELS[i]);
     b.innerHTML = `<svg preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg><span aria-hidden="true">${LABELS[i]}</span>`;
     render(c.m, b.firstChild, true);
-    b.onclick = () => { pick = i; start(c.level, c.seed, c.m); };
+    b.onclick = () => start(c.level, c.seed, c.m);
     box.append(b);
   });
   document.body.classList.add('pick');
   $('lvl').textContent = '단계 ' + me().level;
 }
 const fresh = () => { newCards(); $('cards').innerHTML = ''; showCards(); };
-function solved() {
-  if (pick === 2) { me().level = clamp(me().level + 1); save(); } // solved the hard one → level up
-  pick = -1; fresh();
-}
+const solved = () => fresh(); // the level changes only with − / +
 const setLevel = lv => { me().level = clamp(lv); save(); if (document.body.classList.contains('gallery')) { newCards(); $('cards').innerHTML = ''; showGallery(); } else fresh(); };
 $('minus').onclick = () => setLevel(me().level - 1);
 $('plus').onclick = () => setLevel(me().level + 1);
@@ -553,7 +657,7 @@ const phone = matchMedia('(max-width: 600px)');
 const putArt = () => phone.matches ? $('gallery').after($('art')) : document.querySelector('header').append($('art'));
 phone.onchange = putArt; putArt();
 $('reset').onclick = () => {
-  clearTimeout(winT); trail = [M.start]; back = []; from = -1; facing = 0; won = false; $('win').hidden = true;
+  clearTimeout(winT); trail = [M.start]; back = []; keyTrail = []; hasKey = false; from = -1; facing = 0; won = false; $('win').hidden = true;
   if (M.art) { svg.classList.remove('done'); render(); } draw();
 };
 $('sol').onclick = () => { showSol = !showSol; draw(); };
