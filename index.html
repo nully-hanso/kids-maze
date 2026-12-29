@@ -107,8 +107,13 @@ body:not(.pick) #art, body:not(.gallery) #gallery, body.gallery #cards { display
 #win h1 { font-weight: 400; font-size: var(--tt-t5); }
 #win:not([hidden]) .star { animation: pop .6s var(--tt-ease); }
 @keyframes pop { from { transform: scale(.2) rotate(-90deg); } }
-#lock.shake > * { animation: shake .5s var(--tt-ease); transform-box: view-box; }
-@keyframes shake { 20% { transform: translateX(-.12px); } 40% { transform: translateX(.1px); } 60% { transform: translateX(-.07px); } 80% { transform: translateX(.04px); } }
+/* 열쇠와 문 (디자인 가이드 2026-12-29): 열쇠는 아이 뒤 한 칸을 따라오고, 열쇠 없이 문에 가면 문이 두 번 흔들린 뒤 열쇠가 한 번 커짐 */
+#key { transition: transform .11s linear; }
+#door.shake image { animation: shake .32s linear; }
+@keyframes shake { 25% { transform: translateX(-.06px); } 50% { transform: translateX(.06px); } 75% { transform: translateX(-.06px); } }
+#key.pulse image { animation: pulse .7s var(--tt-ease) .32s; transform-box: fill-box; transform-origin: center; }
+@keyframes pulse { 40% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { #key { transition: none; } #door.shake image { animation: none; } }
 @media print {
   header, #pad, #win, .walk, #player, #cards, #gallery { display: none !important; }
   html, body { height: auto; overflow: visible; padding: 0; }
@@ -215,27 +220,31 @@ function buildGrid(type, n) {
 }
 
 // growing tree: newest active cell with probability p, else a random active cell.
-// weave (square only) = chance to dig under a straight corridor: the crossed cell B keeps its over passage,
-// and a new "under" node U (same spot) joins the two cells on either side. cells is this maze's own copy and grows.
-function carve(cells, rnd, p, weave = 0) {
-  const links = cells.map(() => new Set()), seen = [], first = Math.floor(rnd() * cells.length), active = [first];
+// W = crossings (다리와 굴): chance to dig under a straight corridor. The crossed cell B keeps its over passage and a new
+// "under" node U (same spot) joins the two cells on either side. At most W.cap, kept W.gap apart, never on W.avoid.
+// cells is this maze's own copy (GRIDS is shared) and grows.
+function carve(cells, rnd, p, W) {
+  const links = cells.map(() => new Set()), seen = [], first = Math.floor(rnd() * cells.length), active = [first], made = [];
   seen[first] = 1;
   const cross = i => cells[i].over !== undefined || cells[i].under !== undefined;
+  const dirTo = (i, j) => cells[i].nbrs.find(e => e.cell === j).dir;
+  const apart = i => made.every(j => Math.hypot(cells[i].x - cells[j].x, cells[i].y - cells[j].y) >= W.gap);
   while (active.length) {
     const ai = rnd() < p ? active.length - 1 : Math.floor(rnd() * active.length), c = active[ai];
     const opts = cells[c].nbrs.filter(nb => !seen[nb.cell]);
-    const tun = !weave || cross(c) ? [] : cells[c].nbrs.filter(({ dir, cell: b }) => {
-      if (!seen[b] || cross(b) || links[b].size !== 2) return false;
-      const side = cells[b].nbrs, far = side.find(e => e.dir === dir);
-      const l = side.filter(e => e.dir % 2 !== dir % 2 && links[b].has(e.cell));
-      return far && !seen[far.cell] && !cross(far.cell) && l.length === 2; // b runs straight across our way
+    const k = cells[c].dirs.length, half = k / 2;
+    const tun = !W || made.length >= W.cap || cross(c) ? [] : cells[c].nbrs.filter(({ dir, cell: b }) => {
+      if (!seen[b] || cross(b) || W.avoid.has(b) || links[b].size !== 2 || !apart(b)) return false;
+      const far = cells[b].nbrs.find(e => e.dir === dir), [d1, d2] = [...links[b]].map(j => dirTo(b, j));
+      return far && !seen[far.cell] && !cross(far.cell) && Math.abs(d1 - d2) === half && d1 % half !== dir % half; // b runs straight, across our way
     });
-    if (tun.length && rnd() < weave) {
-      const { dir, cell: b } = tun[Math.floor(rnd() * tun.length)], o = (dir + 2) % 4, f = cells[b].nbrs.find(e => e.dir === dir).cell;
+    if (tun.length && rnd() < W.prob) {
+      const { dir, cell: b } = tun[Math.floor(rnd() * tun.length)], o = (dir + half) % k, f = cells[b].nbrs.find(e => e.dir === dir).cell;
       const u = cells.length, swap = (i, d) => { cells[i] = { ...cells[i], nbrs: cells[i].nbrs.map(e => e.dir === d ? { dir: d, cell: u } : e) }; };
       cells.push({ ...cells[b], dirs: [], over: undefined, under: b, nbrs: [{ dir, cell: f }, { dir: o, cell: c }] });
       cells[b] = { ...cells[b], over: u };
-      swap(c, dir); swap(f, o);
+      swap(c, dir); swap(f, o); made.push(b);
+      if (active.includes(b)) active.splice(active.indexOf(b), 1); // on 6-way grids b still has free sides: it must stay a straight bridge
       links.push(new Set([c, f])); links[c].add(u); links[f].add(u); seen[u] = seen[f] = 1; active.push(f);
       continue;
     }
@@ -255,7 +264,7 @@ function branches(links, path) {
     for (let k = 0; k < S.length; k++) for (const x of links[S[k]]) if (x !== par.get(S[k])) {
       par.set(x, S[k]); dep.set(x, dep.get(S[k]) + 1); S.push(x); if (dep.get(x) > dep.get(far)) far = x;
     }
-    out.push({ j, n, S, depth: dep.get(far), far });
+    out.push({ j, n, S, dep, depth: dep.get(far), far });
   }
   return out;
 }
@@ -296,9 +305,33 @@ const RULES = lv => ({
   min: lv < 3 ? 0 : lv < 5 ? 2 : lv < 8 ? 3 : 4,        // wrong branches ending within this many cells get lengthened
   forks: lv < 3 ? 3 * lv : Math.round(1.6 * lv),       // forks on the solution path to aim for (lengthening merges many)
   key: lv >= 4,
-  weave: lv >= 6 ? 0.1 + 0.03 * (lv - 6) : 0,
+  cross: lv < 6 ? 0 : lv < 7 ? 2 : 3,                  // 다리와 굴 수 (디자인: 셋 안팎이 차분)
 });
-const canEnter = (m, j, hasKey) => j !== m.goal || m.key < 0 || hasKey; // the goal's door opens only with the key
+// the door opens only with the key; once open it stays open (hasKey stays true)
+const canEnter = (m, j, hasKey) => j !== m.door || hasKey;
+
+// door on the solution path (a plain 2-way cell in its later part), key at the deepest dead end reachable before it.
+// Door, key and crossings stay `gap` apart (closer, the pictures cover the road).
+function placeKey(m, gap) {
+  const { cells, links, path } = m, at = new Map(path.map((j, i) => [j, i])), bs = branches(links, path);
+  const cross = i => cells[i].over !== undefined || cells[i].under !== undefined;
+  const xs = cells.map((c, i) => i).filter(i => cells[i].over !== undefined);
+  const apart = (i, list) => list.every(j => Math.hypot(cells[i].x - cells[j].x, cells[i].y - cells[j].y) >= gap);
+  let best = null;
+  for (let t = Math.ceil(path.length * 0.4); t < path.length - 1; t++) {
+    const d = path[t];
+    if (links[d].size !== 2 || cross(d) || !apart(d, xs.concat(m.start, m.goal))) continue;
+    for (const b of bs) {
+      if (at.get(b.j) >= t) continue;
+      for (const x of b.S) {
+        const dep = b.dep.get(x);
+        if (links[x].size !== 1 || cross(x) || dep < 2 || !apart(x, xs.concat(d)) || (best && dep <= best.dep)) continue;
+        best = { door: d, key: x, dep };
+      }
+    }
+  }
+  return best;
+}
 
 // difficulty = forks (cells with 3+ openings) on the solution path, plus the level's RULES
 function makeMaze(level, seed, force) {
@@ -307,20 +340,21 @@ function makeMaze(level, seed, force) {
   let best = null;
   for (let i = 0; i < 30; i++) {
     const grid = buildGrid(type, TYPES[type].sizes[level - 1]), cells = grid.cells.slice(), crnd = mulberry32(rnd() * 4294967296 >>> 0);
-    const links = carve(cells, crnd, p, type === 'square' ? R.weave : 0), n = cells.length;
+    const gap = 3 * 2 * grid.ap; // three cells center to center
+    const W = R.cross && { prob: 0.25, cap: R.cross, gap: 3.2 * 2 * grid.ap, avoid: new Set([grid.start, grid.goal]) };
+    const links = carve(cells, crnd, p, W), n = cells.length;
     const prev = bfsPrev(links, grid.start), path = [grid.goal];
     while (path[0] !== grid.start) path.unshift(prev[path[0]]);
     if (R.min) lengthen(cells, links, path, crnd, R.min);
     console.assert(links.reduce((s, l) => s + l.size, 0) / 2 === n - 1, 'passages != cells-1');
     console.assert(bfsPrev(links, grid.start).every(v => v >= 0), 'unreachable cell');
-    const score = path.filter(j => links[j].size >= 3).length;
-    if (!best || Math.abs(score - R.forks) < Math.abs(best.score - R.forks)) best = { ...grid, cells, links, path, score };
-  }
-  // key: the far end of the deepest wrong branch, so it means going off the way and coming back
-  best.key = -1;
-  if (R.key) {
-    const bs = branches(best.links, best.path).filter(b => b.depth >= 2 && b.j !== best.goal); // not behind the door
-    if (bs.length) best.key = bs.reduce((a, b) => b.depth > a.depth ? b : a).far;
+    const m = { ...grid, cells, links, path, score: path.filter(j => links[j].size >= 3).length, door: -1, key: -1 };
+    m.crossings = cells.filter(c => c.under !== undefined).length;
+    const kd = R.key && placeKey(m, gap);
+    if (kd) Object.assign(m, kd);
+    // prefer: has the key and door it should have, then the level's crossing count, then forks closest to the aim
+    const cost = x => (R.key && x.key < 0 ? 1000 : 0) + 100 * (R.cross - x.crossings) + Math.abs(x.score - R.forks);
+    if (!best || cost(m) < cost(best)) best = m;
   }
   // 정답 보기: start → (key →) goal
   const walk = (a, b) => { const pv = bfsPrev(best.links, a), w = [b]; while (w[0] !== a) w.unshift(pv[w[0]]); return w; };
@@ -406,7 +440,7 @@ ${waves}`; } },
 const fogs = (have, order, cls = 'fog') => order.slice(have).map(q => `<rect class="${cls}" data-q="${q}" x="${q % 2 * 50}" y="${(q >> 1) * 50}" width="50" height="50"/>`).join('');
 
 const $ = id => document.getElementById(id), svg = $('maze'), RAD = Math.PI / 180;
-let level, seed, M, cards = [], trail, back = [], keyTrail = [], hasKey = false, from, facing, showSol = false, won = false, holdT = 0, winT = 0;
+let level, seed, M, cards = [], gliding = false, glideT = 0, opened = false, trail, back = [], keyTrail = [], hasKey = false, from, facing, showSol = false, won = false, holdT = 0, winT = 0;
 const clamp = v => Math.min(10, Math.max(1, v));
 // people: {current: id, people: [{id, name, level}]}; nothing else is saved. 사람 고르기는 틈틈의 세계(tt.js)가 해요
 let P = null;
@@ -442,8 +476,28 @@ function start(lv, sd, m, art) {
   M = m || makeMaze(level, seed, art && 'square'); M.art = art; // 그림 미로는 늘 네모 판(그림이 네모라서)
   document.body.classList.remove('pick', 'gallery');
   svg.classList.remove('done');
-  trail = [M.start]; back = []; keyTrail = []; hasKey = false; from = -1; facing = 0; won = false; $('win').hidden = true;
+  trail = [M.start]; back = []; keyTrail = []; hasKey = false; opened = false; gliding = false; clearTimeout(glideT); from = -1; facing = 0; won = false; $('win').hidden = true;
   render(); buildPad(); draw();
+}
+
+// 다리와 굴: 두 길이 엇갈리는 칸 하나를 그리는 SVG 조각. 위 = 나무 다리, 아래 = 굴 입구 둘.
+// x, y 칸 가운데 · ap 칸 반지름(앱의 M.ap) · sides 칸의 변 수(4, 6) · over, under 길의 각도(도) · corridor 길 미로인지
+// 그리는 차례: 바닥, 벽 → 굴로 가는 자취 → 이 조각 → 다리 위 자취 → 아이
+function crossingSVG({ x, y, ap, sides, over, under, corridor }) {
+  const f = v => v.toFixed(3), RAD = Math.PI / 180;
+  const w = corridor ? .275 : ap * Math.tan(Math.PI / sides) * .52;      // 다리 폭의 절반
+  const L = corridor ? .5 : ap, h = corridor ? w + .11 : ap * Math.tan(Math.PI / sides); // 다리 끝: 칸 모서리에 닿음
+  const rail = s => `${f(-L)} ${f(s * h)}Q${f(-L * .72)} ${f(s * w)} ${f(-L * .5)} ${f(s * w)}L${f(L * .5)} ${f(s * w)}Q${f(L * .72)} ${f(s * w)} ${f(L)} ${f(s * h)}`;
+  const back = `${f(L)} ${f(h)}Q${f(L * .72)} ${f(w)} ${f(L * .5)} ${f(w)}L${f(-L * .5)} ${f(w)}Q${f(-L * .72)} ${f(w)} ${f(-L)} ${f(h)}`;
+  // 굴 입구: 아랫길 방향으로 난 아치. 비스듬히 엇갈려도 아랫길 폭을 벗어나지 않음
+  const mw = corridor ? .275 : ap * (sides === 4 ? .5 : .4), out = w / Math.abs(Math.sin((under - over) * RAD)) + (corridor ? .2 : (ap - w) * .72), r = mw * .7;
+  const mouth = `M0 ${f(-mw)}H${f(out - r)}A${f(r)} ${f(mw)} 0 0 1 ${f(out - r)} ${f(mw)}H${f(r - out)}A${f(r)} ${f(mw)} 0 0 1 ${f(r - out)} ${f(-mw)}Z`;
+  const planks = [-.5, -.25, 0, .25, .5].map(p => `M${f(p * L)} ${f(-w)}V${f(w)}`).join('');
+  return `<g transform="translate(${f(x)} ${f(y)}) rotate(${over})" stroke-linecap="round" stroke-linejoin="round">` +
+    `<path d="${mouth}" transform="rotate(${under - over})" fill="#1F2E22"/>` +
+    `<path d="M${rail(-1)}L${back}Z" fill="#EBCB8B"/>` +
+    `<path d="${planks}" fill="none" stroke="#9A6A35" stroke-width="${f(ap * .07)}"/>` +
+    `<path d="M${rail(-1)}M${rail(1)}" fill="none" stroke="#1F2E22" stroke-width="${f(ap * .19)}"/></g>`;
 }
 
 // still = card preview: walls, start and goal only
@@ -452,7 +506,7 @@ function render(mz = M, el = svg, still) {
   let d = '', under = '';
   if (mz.corridor) {
     // wall = frame polygon through the corner nodes (lattice degree not 4 or 6), grown by a 0.5 margin via its stroke
-    const cn = cells.filter(c => c.nbrs.length !== 4 && c.nbrs.length !== 6);
+    const cn = cells.filter(c => c.under === undefined && c.nbrs.length !== 4 && c.nbrs.length !== 6); // under nodes (굴) aren't corners
     const mx = cn.reduce((a, c) => a + c.x, 0) / cn.length, my = cn.reduce((a, c) => a + c.y, 0) / cn.length;
     const poly = cn.map(c => [Math.atan2(c.y - my, c.x - mx), c]).sort((a, b) => a[0] - b[0])
       .map(([, c]) => c.x.toFixed(3) + ',' + c.y.toFixed(3)).join(' ');
@@ -482,28 +536,21 @@ function render(mz = M, el = svg, still) {
   const wall = (art ? `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="${0.42 * u}" stroke-linecap="round"/>` : '') +
     `<path d="${d}" fill="none" stroke="#222" stroke-width="${(art ? 0.2 : 0.14) * u}" stroke-linecap="round"/>`;
   const marks = `<circle cx="${s.x}" cy="${s.y}" r="${0.5 * u}" fill="#2bb24c"/><polygon points="${star}" fill="#e53935"/>`;
-  // 다리(임시 그림, 디자인이 오면 바꿈): 위로 가는 길 방향으로 놓인 판과 난간. 아래 길은 판 밑으로 지나가요
-  const deck = cells.map(c => {
-    if (c.over === undefined) return '';
-    const a = angles[cells[c.over].nbrs[0].dir] + 90;
-    return `<g class="deck" transform="translate(${c.x} ${c.y}) rotate(${a})"><rect x="-.26" y="-.5" width=".52" height="1" fill="#1F2E22" opacity=".18"/>
-      <rect x="-.5" y="-.3" width="1" height=".6" fill="#E9D3A6"/>
-      <path d="M-.5 -.3H.5M-.5 .3H.5" stroke="#7A5230" stroke-width=".09" stroke-linecap="round"/></g>`;
-  }).join('');
-  // 열쇠와 문(임시 그림): 열쇠를 주우면 문의 자물쇠가 사라져요
-  const kc = cells[mz.key];
-  const keyArt = kc ? `<g id="key" transform="translate(${kc.x} ${kc.y}) scale(${u})" fill="none" stroke="#B7791F" stroke-width=".2" stroke-linecap="round">
-      <circle cx="-.36" cy="0" r=".26" fill="#F0C23A"/><path d="M-.1 0H.62M.44 0V.26M.62 0V.2"/></g>` +
-    `<g id="lock" transform="translate(${g.x} ${g.y}) scale(${u})"><path d="M-.28 -.08V-.32A.28 .28 0 0 1 .28 -.32V-.08" fill="none" stroke="#1F2E22" stroke-width=".15"/>
-      <rect x="-.44" y="-.1" width=".88" height=".66" rx=".12" fill="#1F2E22"/><circle cx="0" cy=".2" r=".1" fill="#F0C23A"/></g>` : '';
-  if (still) { el.innerHTML = under + marks + wall + deck + keyArt; return; }
+  // 다리와 굴 (디자인 crossing.js): 다리가 위, 굴이 아래
+  const deck = cells.map(c => c.under === undefined ? '' : crossingSVG({ x: c.x, y: c.y, ap, sides: k, corridor: mz.corridor,
+    over: angles[cells[c.under].nbrs.find(e => links[c.under].has(e.cell)).dir], under: angles[c.nbrs[0].dir] })).join('');
+  // 열쇠와 문 (디자인 그림 1.86 × ap, 칸 가운데). 카드 미리보기에는 id를 붙이지 않음
+  const icon = (id, i, n) => { const c = cells[i], z = 1.86 * ap;
+    return `<g ${still ? '' : `id="${id}" `}style="transform:translate(${c.x}px,${c.y}px)"><image href="art/${n}.webp" x="${-z / 2}" y="${-z / 2}" width="${z}" height="${z}"/></g>`; };
+  const doorArt = mz.door >= 0 ? icon('door', mz.door, 'door') : '', keyArt = mz.key >= 0 ? icon('key', mz.key, 'key') : '';
+  if (still) { el.innerHTML = under + marks + wall + deck + doorArt + keyArt; return; }
   const sol = top => `<path class="sol" d="${runs(mz.route, top, mz)}" fill="none" stroke="#f59e0b" stroke-width="${0.18 * u}"
       stroke-dasharray="${0.3 * u} ${0.25 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const back = id => `<path id="${id}" class="walk" fill="none" stroke="#8a8a8a" stroke-opacity=".8" stroke-width="${0.35 * u}" stroke-linecap="round"/>`;
   const trl = id => `<path id="${id}" class="walk" fill="none" stroke="#3b82f6" stroke-opacity=".55" stroke-width="${0.45 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
   el.innerHTML = pic + (art ? '<g class="ink">' : '') + `${under}${marks}${sol(false)}${back('back')}${trl('trail')}
-    ${wall}${deck}${sol(true)}${back('backT')}${trl('trailT')}${keyArt}
-    <polygon id="player" fill="#1d4ed8"/>` + (art ? '</g>' : '');
+    ${wall}${deck}${sol(true)}${back('backT')}${trl('trailT')}${doorArt}
+    <polygon id="player" fill="#1d4ed8"/>${keyArt}` + (art ? '</g>' : '');
 }
 
 function draw() {
@@ -513,8 +560,14 @@ function draw() {
     $(top ? 'trailT' : 'trail').setAttribute('d', walked.map(w => runs(w, top)).join(''));
     $(top ? 'backT' : 'back').setAttribute('d', back.map(e => runs(e, top)).join(''));
   }
-  if ($('key')) { $('key').style.display = hasKey ? 'none' : ''; $('lock').style.display = hasKey ? 'none' : ''; }
-  $('player').style.opacity = c.under !== undefined ? .5 : ''; // under the bridge
+  if (M.key >= 0) {
+    // the key follows one cell behind the child, gone once the door is open; in the tunnel it hides with the child
+    const open = opened, at = hasKey ? M.cells[from >= 0 ? from : cur()] : M.cells[M.key];
+    $('key').style.transform = `translate(${at.x}px,${at.y}px)`;
+    $('key').style.display = open || (hasKey && at.under !== undefined) ? 'none' : '';
+    $('door').firstChild.setAttribute('href', `art/${open ? 'door-open' : 'door'}.webp`);
+  }
+  $('player').style.display = c.under !== undefined ? 'none' : ''; // 굴 속에서는 잠깐 안 보임
   $('player').setAttribute('points', [[0, 0.62], [140, 0.5], [-140, 0.5]].map(([da, r]) =>
     (c.x + r * u * Math.cos(f + da * RAD)).toFixed(3) + ',' + (c.y + r * u * Math.sin(f + da * RAD)).toFixed(3)).join(' '));
   svg.querySelectorAll('.sol').forEach(e => { e.style.display = showSol ? '' : 'none'; });
@@ -543,10 +596,10 @@ function target(btn) {
   return nb && M.links[cur()].has(nb.cell) ? nb.cell : -1;
 }
 
-// no key yet: the door stays shut and its lock wiggles, nothing else happens
+// no key yet: the child stops at the door, the door wiggles and the key swells once ("that's what you need"), nothing else
 function go(j) {
   if (!canEnter(M, j, hasKey)) {
-    const k = $('lock'); k.classList.remove('shake'); void k.getBBox(); k.classList.add('shake');
+    for (const id of ['door', 'key']) { const e = $(id); e.classList.remove(id === 'door' ? 'shake' : 'pulse'); void e.getBBox(); e.classList.add(id === 'door' ? 'shake' : 'pulse'); }
     return false;
   }
   const c = M.cells[cur()], t = M.cells[j];
@@ -556,11 +609,17 @@ function go(j) {
   if (trail.length > 1 && trail[trail.length - 2] === j) back.push([trail.pop(), j]); else trail.push(j);
   // picking up the key: the walk so far stays blue, and the way back out of the key's branch counts as new road, not gray
   if (j === M.key && !hasKey) { hasKey = true; keyTrail = keyTrail.concat(trail); trail = [j]; }
+  if (j === M.door) opened = true; // stays open
   draw(); bar(j === M.goal);
   if (j === M.goal) {
     won = true; release();
     if (M.art) return artWin();
     setTimeout(() => { $('win').hidden = false; }, 250); winT = setTimeout(solved, 2000);
+  }
+  // 엇갈림에서는 서지 않아요: 한 번 누르면 건너편 칸까지 곧장 (0.11초 뒤 한 걸음 더)
+  if (t.over !== undefined || t.under !== undefined) {
+    gliding = true;
+    glideT = setTimeout(() => { gliding = false; go([...M.links[j]].find(n => n !== from)); }, 110);
   }
   return true;
 }
@@ -569,9 +628,10 @@ function go(j) {
 function press(dir) {
   release();
   const j = target(dir);
-  if (won || j < 0 || !go(j)) return;
+  if (won || gliding || j < 0 || !go(j)) return;
   holdT = setTimeout(function walk() {
     if (won) return;
+    if (gliding) { holdT = setTimeout(walk, 110); return; }
     const exits = [...M.links[cur()]].filter(n => n !== from);
     if (exits.length !== 1 || !go(exits[0])) return;
     holdT = setTimeout(walk, 110);
@@ -584,7 +644,7 @@ document.addEventListener('keydown', e => {
   if (document.body.classList.contains('pick') || M.type !== 'square' || dir === undefined) return;
   e.preventDefault();
   const j = target(dir);
-  if (!won && j >= 0) go(j);
+  if (!won && !gliding && j >= 0) go(j);
 });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -657,7 +717,7 @@ const phone = matchMedia('(max-width: 600px)');
 const putArt = () => phone.matches ? $('gallery').after($('art')) : document.querySelector('header').append($('art'));
 phone.onchange = putArt; putArt();
 $('reset').onclick = () => {
-  clearTimeout(winT); trail = [M.start]; back = []; keyTrail = []; hasKey = false; from = -1; facing = 0; won = false; $('win').hidden = true;
+  clearTimeout(winT); trail = [M.start]; back = []; keyTrail = []; hasKey = false; opened = false; gliding = false; clearTimeout(glideT); from = -1; facing = 0; won = false; $('win').hidden = true;
   if (M.art) { svg.classList.remove('done'); render(); } draw();
 };
 $('sol').onclick = () => { showSol = !showSol; draw(); };

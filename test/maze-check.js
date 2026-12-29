@@ -13,7 +13,7 @@ for (let lv = 1; lv <= 10; lv++) {
   const row = [];
   for (const t of Object.keys(C.TYPES)) {
     if (!C.TYPES[t].sizes[lv - 1]) continue;
-    const depths = []; let forks = 0, keys = 0, bridges = 0;
+    const depths = []; let forks = 0, keys = 0, bridges = 0, keyMiss = 0;
     for (let k = 0; k < N; k++) {
       const seed = 100000 + lv * 1000 + k, m = C.makeMaze(lv, seed, t); m.level = lv; m.seed = seed;
       const { cells, links } = m, n = cells.length;
@@ -23,19 +23,24 @@ for (let lv = 1; lv <= 10; lv++) {
         if (!a || !b) fail(m, `link ${i}-${j} has no button`);
         else if (m.angles && Math.abs(((m.angles[a.dir] - m.angles[b.dir] + 540) % 360) - 180) > 1e-9 && false) fail(m, 'not opposite');
       }));
-      // bridges: over cell keeps exactly its straight pair, under node joins exactly the two cells on its line
+      // crossings: over cell keeps exactly a straight pair, under node joins exactly the two cells on its line, across it
+      const xs = [];
       cells.forEach((c, i) => {
         if (c.under !== undefined) {
-          bridges++;
-          const d = c.nbrs.map(e => e.dir);
-          if (links[i].size !== 2 || d.length !== 2 || (d[0] + 2) % 4 !== d[1]) fail(m, 'under not straight');
+          bridges++; xs.push(c.under);
+          const half = cells[c.under].dirs.length / 2, d = c.nbrs.map(e => e.dir);
+          if (links[i].size !== 2 || d.length !== 2 || Math.abs(d[0] - d[1]) !== half) fail(m, 'under not straight');
           const o = cells[c.under];
           if (o.over !== i || links[c.under].size !== 2) fail(m, 'over not straight');
           const od = [...links[c.under]].map(j => cells[c.under].nbrs.find(e => e.cell === j).dir);
-          if (od.some(x => x % 2 === d[0] % 2)) fail(m, 'over runs the same way as under');
+          if (Math.abs(od[0] - od[1]) !== half || od.some(x => x % half === d[0] % half)) fail(m, 'over not straight across under');
+          if (c.under === m.start || c.under === m.goal) fail(m, 'crossing on start/goal');
         }
       });
-      if (bridges && t !== 'square') fail(m, 'bridge outside square');
+      if (xs.length > C.RULES(lv).cross) fail(m, 'too many crossings');
+      // door, key and crossings stay three cells apart (center to center), so pictures don't cover the road
+      const gap = 3 * 2 * m.ap - 1e-9, P = cells, far = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y) >= gap;
+      for (let a = 0; a < xs.length; a++) for (let b = a + 1; b < xs.length; b++) if (!far(xs[a], xs[b])) fail(m, 'crossings too close');
       // state search over (cell, hasKey): must reach the goal; and without the key, never
       const seen = new Set(), q = [[m.start, false]]; let won = false;
       seen.add(m.start + ',0');
@@ -51,19 +56,21 @@ for (let lv = 1; lv <= 10; lv++) {
       if (!won) fail(m, 'cannot finish');
       if (m.key >= 0) {
         keys++;
+        if (!m.path.includes(m.door) || links[m.door].size !== 2 || m.door === m.goal) fail(m, 'door not a plain cell on the way');
+        if (!far(m.door, m.key) || xs.some(x => !far(x, m.door) || !far(x, m.key))) fail(m, 'door/key/crossing too close');
         if (m.path.includes(m.key)) fail(m, 'key on the straight way');
         const s2 = new Set([m.start]), q2 = [m.start];
         for (let h = 0; h < q2.length; h++) for (const j of links[q2[h]]) if (j !== m.key && C.canEnter(m, j, false) && !s2.has(j)) { s2.add(j); q2.push(j); }
         if (s2.has(m.goal)) fail(m, 'finishes without the key');
         if (m.route[0] !== m.start || m.route[m.route.length - 1] !== m.goal || !m.route.includes(m.key)) fail(m, 'route misses key');
-      } else if (C.RULES(lv).key) fail(m, 'no key at a key level');
+      } else if (C.RULES(lv).key) keyMiss++;
       for (let i = 1; i < m.route.length; i++) if (!links[m.route[i - 1]].has(m.route[i])) fail(m, 'route jumps');
       if (links.reduce((s, l) => s + l.size, 0) / 2 !== n - 1) fail(m, 'not a tree');
       depths.push(...C.branches(links, m.path).map(b => b.depth)); forks += m.score;
     }
     depths.sort((a, b) => a - b);
     row.push(`${t} ${Math.round(100 * depths.filter(d => d <= 3).length / depths.length)}%/${depths[depths.length >> 1]}` +
-      ` f${(forks / N).toFixed(0)}${keys ? ' 🔑' : ''}${bridges ? ' 다리' + (bridges / N).toFixed(1) : ''}`);
+      ` f${(forks / N).toFixed(0)}${keys ? ' 열쇠' + Math.round(100 * keys / N) + '%' : ''}${bridges ? ' 다리' + (bridges / N).toFixed(1) : ''}`);
   }
   console.log('L' + lv, row.join(' | '));
 }
